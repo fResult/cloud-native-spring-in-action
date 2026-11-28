@@ -83,6 +83,12 @@ class CircuitBreakerIntegrationTest(
         repeat(burstCount) { mockCatalogServer.enqueue(delayedResponse) }
     }
 
+    private fun simulateCatalogDown() {
+        val catalogDownResponse = MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build()
+
+        mockCatalogServer.enqueue(catalogDownResponse)
+    }
+
     @Nested
     inner class GivenCatalogBrowsing {
         @Test
@@ -197,6 +203,29 @@ class CircuitBreakerIntegrationTest(
                 .isEqualTo(expectedStatus.value())
                 .jsonPath("$.cause")
                 .isNotEmpty
+        }
+
+        @Test
+        fun `when catalog-service times out while publishing book, then reject with 503 and timeout cause`() {
+            // Given
+            val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
+            val expectedCause = "CATALOG_TIMEOUT"
+            slowCatalogResponse(delayMilliseconds = 450, burstCount = 1)
+
+            // When
+            val response = publishBook("9780132350884")
+
+            // Then
+            response
+                .expectStatus()
+                .isEqualTo(expectedStatus)
+                .expectHeader()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .expectBody()
+                .jsonPath("$.status")
+                .isEqualTo(expectedStatus.value())
+                .jsonPath("$.cause")
+                .isEqualTo(expectedCause)
         }
     }
 
