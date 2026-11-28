@@ -8,6 +8,8 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.Arguments.arguments
 import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.cloud.gateway.support.ServerWebExchangeUtils.CIRCUITBREAKER_EXECUTION_EXCEPTION_ATTR
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
 import org.springframework.test.web.reactive.server.expectBodyList
 import org.springframework.web.reactive.function.server.RouterFunctions
@@ -74,5 +76,38 @@ class WebEndpointsTest {
             .valueEquals("X-Fallback-Reason", expectedReason)
             .expectBodyList<Any>()
             .hasSize(expectedBooksSize)
+    }
+
+    @ParameterizedTest(name = "when POST /catalog-fallback, then 503 ProblemDetail with {0} returns 503 ProblemDetail with cause={1}")
+    @MethodSource("exceptionToReasonProvider")
+    fun `when POST catalog-fallback, then return 503 ProblemDetail with cause`(
+        exception: Throwable?,
+        expectedCause: String,
+    ) {
+        // Given
+        val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
+
+        // When
+        val response =
+            clientWithException(exception)
+                .post()
+                .uri("/catalog-fallback")
+                .exchange()
+
+        // Then
+        response
+            .expectStatus()
+            .isEqualTo(expectedStatus)
+            .expectHeader()
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .expectBody()
+            .jsonPath("$.status")
+            .isEqualTo(expectedStatus.value())
+            .jsonPath("$.detail")
+            .isEqualTo("Catalog Service is temporarily unavailable. Please try again later.")
+            .jsonPath("$.cause")
+            .isEqualTo(expectedCause)
+            .jsonPath("$.timestamp")
+            .isNotEmpty
     }
 }
