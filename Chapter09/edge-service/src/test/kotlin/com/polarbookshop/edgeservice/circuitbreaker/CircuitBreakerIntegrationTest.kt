@@ -147,10 +147,9 @@ class CircuitBreakerIntegrationTest(
         }
 
         @Test
-        fun `when catalog-service circuit is forced open, then short circuit immediately with CIRCUIT_OPEN reason`() {
+        fun `when catalog-service takes too long to respond, then cut off and degrade gracefully with timeout reason`() {
             // Given
-            val expectedFallbackReason = "CIRCUIT_OPEN"
-            catalogBreaker.transitionToOpenState()
+            val expectedFallbackReason = "CATALOG_TIMEOUT"
 
             // When
             val response = webClient.get().uri("/books").exchange()
@@ -163,6 +162,8 @@ class CircuitBreakerIntegrationTest(
                 .valueEquals("X-Fallback-Reason", expectedFallbackReason)
                 .expectBodyList<Any>()
                 .hasSize(0)
+
+            assertEquals(1, catalogBreaker.metrics.numberOfFailedCalls)
         }
 
         @Test
