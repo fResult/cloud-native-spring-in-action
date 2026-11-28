@@ -84,10 +84,10 @@ class CircuitBreakerIntegrationTest(
         repeat(times) { mockCatalogServer.enqueue(delayedResponse) }
     }
 
-    private fun simulateCatalogDown() {
-        val catalogDownResponse = MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build()
+    private fun givenCatalogIsDown() {
+        val immediateDisconnectResponse = MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build()
 
-        mockCatalogServer.enqueue(catalogDownResponse)
+        mockCatalogServer.enqueue(immediateDisconnectResponse)
     }
 
     private fun givenOrderServiceAlwaysReturns(status: HttpStatus) {
@@ -196,10 +196,11 @@ class CircuitBreakerIntegrationTest(
                 .exchange()
 
         @Test
-        fun `when catalog-service is down while publishing book, then reject with 503 and cause`() {
+        fun `when catalog-service is down while publishing book, then fail fast without retry and return 503 problem detail`() {
             // Given
+            val requestCountBefore = mockCatalogServer.requestCount
             val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
-            simulateCatalogDown()
+            givenCatalogIsDown()
 
             // When
             val response = publishBook()
@@ -214,7 +215,10 @@ class CircuitBreakerIntegrationTest(
                 .jsonPath("$.status")
                 .isEqualTo(expectedStatus.value())
                 .jsonPath("$.cause")
-                .isNotEmpty
+                .isEqualTo("SERVICE_UNAVAILABLE")
+
+            assertEquals(1, mockCatalogServer.requestCount - requestCountBefore)
+            assertEquals(1, catalogBreaker.metrics.numberOfFailedCalls)
         }
 
         @Test
