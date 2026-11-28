@@ -161,10 +161,10 @@ class CircuitBreakerIntegrationTest(
         }
 
         @Test
-        fun `when catalog-service closes connection, then return empty list with 200 OK`() {
+        fun `when catalog circuit breaker is open, then short circuit without calling catalog-service`() {
             // Given
-            val expectedFallbackReason = "CATALOG_TIMEOUT"
-            slowCatalogResponse(delayMilliseconds = 450)
+            val requestCountBefore = mockCatalogServer.requestCount
+            catalogBreaker.transitionToOpenState()
 
             // When
             val response = webClient.get().uri("/books").exchange()
