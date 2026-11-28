@@ -144,6 +144,8 @@ class CircuitBreakerIntegrationTest(
                 .isOk
                 .expectHeader()
                 .valueEquals("X-Fallback-Reason", expectedFallbackReason)
+            assertEquals(totalExpectedAttempts, mockCatalogServer.requestCount - requestCountBefore)
+            assertEquals(1, catalogBreaker.metrics.numberOfFailedCalls)
         }
 
         @Test
@@ -169,6 +171,7 @@ class CircuitBreakerIntegrationTest(
         @Test
         fun `when catalog circuit breaker is open, then short circuit without calling catalog-service`() {
             // Given
+            val expectedFallbackReason = "CATALOG_TIMEOUT"
             val requestCountBefore = mockCatalogServer.requestCount
             catalogBreaker.transitionToOpenState()
 
@@ -183,6 +186,9 @@ class CircuitBreakerIntegrationTest(
                 .valueEquals("X-Fallback-Reason", expectedFallbackReason)
                 .expectBodyList<Any>()
                 .hasSize(0)
+
+            assertEquals(requestCountBefore, mockCatalogServer.requestCount)
+            assertEquals(1, catalogBreaker.metrics.numberOfNotPermittedCalls)
         }
     }
 
