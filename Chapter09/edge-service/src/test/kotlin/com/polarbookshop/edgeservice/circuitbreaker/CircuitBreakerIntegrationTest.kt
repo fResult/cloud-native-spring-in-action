@@ -57,8 +57,8 @@ class CircuitBreakerIntegrationTest(
         mockOrderServer.dispatcher = QueueDispatcher()
     }
 
-    private fun midCatalogRepsonseSocketDrop(burstCount: Int = 4) {
-        val dropMidResponse =
+    private fun givenCatalogDropsConnectionMidStream(times: Int = 4) {
+        val dropResponse =
             MockResponse
                 .Builder()
                 .code(HttpStatus.OK.value())
@@ -66,7 +66,7 @@ class CircuitBreakerIntegrationTest(
                 .onResponseStart(SocketEffect.CloseSocket())
                 .build()
 
-        repeat(burstCount) { mockCatalogServer.enqueue(dropMidResponse) }
+        repeat(times) { mockCatalogServer.enqueue(dropResponse) }
     }
 
     private fun givenCatalogRespondsTooSlowly(
@@ -100,10 +100,14 @@ class CircuitBreakerIntegrationTest(
     @Nested
     inner class GivenCatalogBrowsing {
         @Test
-        fun `when catalog-service drops connection mid response, then return empty list with SERVICE_UNAVAILABLE reason`() {
+        fun `when catalog-service drops connection after retries, then degrade gracefully to empty catalog`() {
             // Given
             val expectedFallbackReason = "SERVICE_UNAVAILABLE"
-            midCatalogRepsonseSocketDrop()
+            val initialCount = 1
+            val retriesCount = 3
+            val totalExpectedAttempts = initialCount + retriesCount
+            val requestCountBefore = mockCatalogServer.requestCount
+            givenCatalogDropsConnectionMidStream(times = totalExpectedAttempts)
 
             // When
             val response = webClient.get().uri("/books").exchange()
