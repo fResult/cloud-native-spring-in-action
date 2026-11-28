@@ -89,6 +89,13 @@ class CircuitBreakerIntegrationTest(
         mockCatalogServer.enqueue(catalogDownResponse)
     }
 
+    private fun givenOrderServiceAlwaysReturns(status: HttpStatus) {
+        mockOrderServer.dispatcher =
+            object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) = MockResponse(code = status.value())
+            }
+    }
+
     @Nested
     inner class GivenCatalogBrowsing {
         @Test
@@ -242,12 +249,9 @@ class CircuitBreakerIntegrationTest(
             .exchange()
 
         @Test
-        fun `when order-service fails, then propagate 5xx without silent fallback`() {
+        fun `when order-service is unavailable during order placement, then fail fast without retry`() {
             // Given
-            mockOrderServer.dispatcher =
-                object : Dispatcher() {
-                    override fun dispatch(request: RecordedRequest) = MockResponse(code = HttpStatus.SERVICE_UNAVAILABLE.value())
-                }
+            givenOrderServiceAlwaysReturns(HttpStatus.SERVICE_UNAVAILABLE)
 
             // When
             val response = placeOrder()
