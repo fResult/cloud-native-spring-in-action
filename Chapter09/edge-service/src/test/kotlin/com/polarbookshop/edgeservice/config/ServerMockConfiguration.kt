@@ -22,4 +22,16 @@ class ServerMockConfiguration {
         registry.add("CATALOG_SERVICE_URI", mockCatalogServer::httpUri)
         registry.add("ORDER_SERVICE_URI", mockOrderServer::httpUri)
     }
+
+    @Bean
+    fun scaleDownResilienceTimings(): DynamicPropertyRegistrar =
+        { registry ->
+            registry.add("RETRY_FIRST_BACKOFF") { "10ms" }
+            registry.add("RETRY_MAX_BACKOFF") { "50ms" }
+
+            registry.add("GATEWAY_CONNECT_TIMEOUT") { 100 }
+            registry.add("GATEWAY_RESPONSE_TIMEOUT") { "300ms" }
+
+            registry.add("TIME_LIMITER_DEFAULT_TIMEOUT") { "300ms" }
+        }
 }
