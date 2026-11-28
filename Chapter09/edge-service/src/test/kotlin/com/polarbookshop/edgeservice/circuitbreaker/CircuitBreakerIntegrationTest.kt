@@ -22,6 +22,7 @@ import org.springframework.test.web.reactive.server.expectBodyList
 import java.util.concurrent.TimeUnit
 import kotlin.test.BeforeTest
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
 
@@ -68,19 +69,19 @@ class CircuitBreakerIntegrationTest(
         repeat(burstCount) { mockCatalogServer.enqueue(dropMidResponse) }
     }
 
-    private fun slowCatalogResponse(
-        delayMilliseconds: Long = 450,
-        burstCount: Int = 4,
+    private fun givenCatalogRespondsTooSlowly(
+        delayMs: Long = 450,
+        times: Int = 4,
     ) {
         val delayedResponse =
             MockResponse
                 .Builder()
                 .code(HttpStatus.OK.value())
-                .headersDelay(delayMilliseconds, TimeUnit.MILLISECONDS)
+                .headersDelay(delayMs, TimeUnit.MILLISECONDS)
                 .body("""[{"isbn":"1234567890","title":"Slow Catalog"}]""")
                 .build()
 
-        repeat(burstCount) { mockCatalogServer.enqueue(delayedResponse) }
+        repeat(times) { mockCatalogServer.enqueue(delayedResponse) }
     }
 
     private fun simulateCatalogDown() {
@@ -217,7 +218,7 @@ class CircuitBreakerIntegrationTest(
             // Given
             val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
             val expectedCause = "CATALOG_TIMEOUT"
-            slowCatalogResponse(delayMilliseconds = 450, burstCount = 1)
+            givenCatalogRespondsTooSlowly(delayMs = 450, times = 1)
 
             // When
             val response = publishBook("9780132350884")
