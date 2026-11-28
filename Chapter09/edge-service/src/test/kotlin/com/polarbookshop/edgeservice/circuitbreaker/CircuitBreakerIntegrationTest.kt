@@ -168,6 +168,39 @@ class CircuitBreakerIntegrationTest(
     }
 
     @Nested
+    inner class GivenCatalogPublishing {
+        private fun publishBook(isbn: String = "0321834577") =
+            webClient
+                .post()
+                .uri("/books")
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("""{"isbn":"$isbn","title":"Implementing DDD","author":"Vaughn Vernon","price":45.00}""")
+                .exchange()
+
+        @Test
+        fun `when catalog-service is down while publishing book, then reject with 503 and cause`() {
+            // Given
+            val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
+            simulateCatalogDown()
+
+            // When
+            val response = publishBook()
+
+            // Then
+            response
+                .expectStatus()
+                .isEqualTo(expectedStatus.value())
+                .expectHeader()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE)
+                .expectBody()
+                .jsonPath("$.status")
+                .isEqualTo(expectedStatus.value())
+                .jsonPath("$.cause")
+                .isNotEmpty
+        }
+    }
+
+    @Nested
     inner class GivenOrderPlacement {
         private fun placeOrder(
             isbn: String = "1987654321",
