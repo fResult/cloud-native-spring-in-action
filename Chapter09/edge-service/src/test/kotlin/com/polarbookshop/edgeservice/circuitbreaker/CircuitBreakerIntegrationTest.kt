@@ -233,6 +233,32 @@ class CircuitBreakerIntegrationTest(
     }
 
     @Nested
+    inner class GivenOrderBrowsing {
+        private fun browseOrders() = webClient.get().uri("/orders").exchange()
+
+        @Test
+        fun `when order-service is unavailable, then retry 3 times before propagating 503 error`() {
+            // Given
+            val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
+            val initialAttempt = 1
+            val retryAttempts = 3
+            val expectedTotalAttempts = initialAttempt + retryAttempts
+
+            val requestCountBefore = mockOrderServer.requestCount
+            givenOrderServiceAlwaysReturns(expectedStatus)
+
+            // When
+            val response = browseOrders()
+
+            // Then
+            response.expectStatus().isEqualTo(expectedStatus)
+
+            val actualRequestsSent = mockOrderServer.requestCount - requestCountBefore
+            assertEquals(expectedTotalAttempts, actualRequestsSent)
+        }
+    }
+
+    @Nested
     inner class GivenOrderPlacement {
         private fun placeOrder(
             isbn: String = "1987654321",
