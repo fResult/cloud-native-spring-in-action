@@ -58,7 +58,7 @@ class CircuitBreakerIntegrationTest(
         mockOrderServer.dispatcher = QueueDispatcher()
     }
 
-    private fun givenCatalogDropsConnectionMidStream(times: Int = 4) {
+    private fun givenCatalogDropsConnectionMidStream(times: Int) {
         val dropResponse =
             MockResponse
                 .Builder()
@@ -108,9 +108,10 @@ class CircuitBreakerIntegrationTest(
             val expectedFallbackReason = "SERVICE_UNAVAILABLE"
             val initialCount = 1
             val retriesCount = 3
-            val totalExpectedAttempts = initialCount + retriesCount
+            val expectedTotalAttempts = initialCount + retriesCount
+
             val requestCountBefore = mockCatalogServer.requestCount
-            givenCatalogDropsConnectionMidStream(times = totalExpectedAttempts)
+            givenCatalogDropsConnectionMidStream(times = expectedTotalAttempts)
 
             // When
             val response = browseCatalog()
