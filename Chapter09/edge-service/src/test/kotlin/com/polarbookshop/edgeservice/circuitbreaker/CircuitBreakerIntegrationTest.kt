@@ -148,7 +148,7 @@ class CircuitBreakerIntegrationTest(
         @Test
         fun `when catalog circuit breaker is open, then short circuit without calling catalog-service`() {
             // Given
-            val expectedFallbackReason = "CATALOG_TIMEOUT"
+            val expectedFallbackReason = "CIRCUIT_OPEN"
             val requestCountBefore = mockCatalogServer.requestCount
             catalogBreaker.transitionToOpenState()
 
