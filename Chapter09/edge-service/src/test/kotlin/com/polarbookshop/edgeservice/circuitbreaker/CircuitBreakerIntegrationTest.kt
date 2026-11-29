@@ -37,9 +37,10 @@ class CircuitBreakerIntegrationTest(
     @param:Autowired
     private val circuitBreakerRegistry: CircuitBreakerRegistry,
     @param:LocalServerPort
-    private val port: Int = 0,
+    private val port: Int,
 ) {
     private val catalogBreaker = circuitBreakerRegistry.circuitBreaker("catalogCircuitBreaker")
+    private val orderBreaker = circuitBreakerRegistry.circuitBreaker("orderCircuitBreaker")
 
     private val webClient: WebTestClient by lazy {
         WebTestClient
@@ -51,8 +52,8 @@ class CircuitBreakerIntegrationTest(
 
     @BeforeTest
     fun setUp() {
-        circuitBreakerRegistry.circuitBreaker("catalogCircuitBreaker").reset()
-        circuitBreakerRegistry.circuitBreaker("orderCircuitBreaker").reset()
+        catalogBreaker.reset()
+        orderBreaker.reset()
         mockCatalogServer.dispatcher = QueueDispatcher()
         mockOrderServer.dispatcher = QueueDispatcher()
     }
