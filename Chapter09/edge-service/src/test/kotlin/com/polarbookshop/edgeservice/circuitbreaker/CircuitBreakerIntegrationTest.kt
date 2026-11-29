@@ -124,7 +124,9 @@ class CircuitBreakerIntegrationTest(
                 .expectBodyList<Any>()
                 .hasSize(0)
 
-            assertEquals(totalExpectedAttempts, mockCatalogServer.requestCount - requestCountBefore)
+            val actualRequestsSent = mockCatalogServer.requestCount - requestCountBefore
+
+            assertEquals(expectedTotalAttempts, actualRequestsSent)
             assertEquals(1, catalogBreaker.metrics.numberOfFailedCalls)
         }
 
@@ -152,6 +154,7 @@ class CircuitBreakerIntegrationTest(
         fun `when catalog circuit breaker is open, then short circuit without calling catalog-service`() {
             // Given
             val expectedFallbackReason = "CIRCUIT_OPEN"
+
             val requestCountBefore = mockCatalogServer.requestCount
             catalogBreaker.transitionToOpenState()
 
@@ -183,10 +186,12 @@ class CircuitBreakerIntegrationTest(
                 .exchange()
 
         @Test
-        fun `when catalog-service is down while publishing book, then fail fast without retry and return 503 problem detail`() {
+        fun `when catalog-service is down, then fail fast without retry and return 503 problem detail`() {
             // Given
-            val requestCountBefore = mockCatalogServer.requestCount
+            val expectedRequestCountWithoutRetry = 1
             val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
+
+            val requestCountBefore = mockCatalogServer.requestCount
             givenCatalogIsDown()
 
             // When
@@ -204,15 +209,18 @@ class CircuitBreakerIntegrationTest(
                 .jsonPath("$.cause")
                 .isEqualTo("SERVICE_UNAVAILABLE")
 
-            assertEquals(1, mockCatalogServer.requestCount - requestCountBefore)
+            val actualRequestsSent = mockCatalogServer.requestCount - requestCountBefore
+
+            assertEquals(expectedRequestCountWithoutRetry, actualRequestsSent)
             assertEquals(1, catalogBreaker.metrics.numberOfFailedCalls)
         }
 
         @Test
-        fun `when catalog-service times out while publishing book, then reject with 503 and timeout cause`() {
+        fun `when catalog-service times out, then reject with 503 and timeout cause`() {
             // Given
             val expectedStatus = HttpStatus.SERVICE_UNAVAILABLE
             val expectedCause = "CATALOG_TIMEOUT"
+
             givenCatalogRespondsTooSlowly(delayMs = 450, times = 1)
 
             // When
@@ -273,13 +281,19 @@ class CircuitBreakerIntegrationTest(
         @Test
         fun `when order-service is unavailable during order placement, then fail fast without retry`() {
             // Given
+            val expectedRequestCountWithoutRetry = 1
+
+            val requestCountBefore = mockOrderServer.requestCount
             givenOrderServiceAlwaysReturns(HttpStatus.SERVICE_UNAVAILABLE)
 
             // When
             val response = placeOrder()
 
             // Then
-            response.expectStatus().is5xxServerError
+            response.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+
+            val actualRequestsSent = mockOrderServer.requestCount - requestCountBefore
+            assertEquals(expectedRequestCountWithoutRetry, actualRequestsSent)
         }
     }
 }
