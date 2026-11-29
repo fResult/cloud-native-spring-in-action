@@ -14,12 +14,10 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import org.springframework.test.web.reactive.server.expectBodyList
 import org.springframework.web.reactive.function.server.RouterFunctions
 import org.springframework.web.server.WebFilter
-import org.springframework.web.server.WebHandler
 import org.springframework.web.server.handler.FilteringWebHandler
 import java.io.IOException
 import java.net.ConnectException
 import java.util.concurrent.TimeoutException
-import kotlin.also
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class WebEndpointsTest {
@@ -38,18 +36,18 @@ class WebEndpointsTest {
         )
     }
 
-    private fun clientWithException(exception: Throwable?): WebTestClient {
-        val filter =
+    private fun fallbackClientWhenCatalogFailedWith(failureCause: Throwable?): WebTestClient {
+        val injectFailureCauseFilter =
             WebFilter { exchange, chain ->
-                exception?.also {
-                    exchange.attributes[CIRCUITBREAKER_EXECUTION_EXCEPTION_ATTR] = exception
+                failureCause?.also { cause ->
+                    exchange.attributes[CIRCUITBREAKER_EXECUTION_EXCEPTION_ATTR] = cause
                 }
                 chain.filter(exchange)
             }
 
-        val handler = FilteringWebHandler(RouterFunctions.toWebHandler(endpoints.routers()), listOf(filter))
+        val handler = FilteringWebHandler(RouterFunctions.toWebHandler(endpoints.routers()), listOf(injectFailureCauseFilter))
 
-        return WebTestClient.bindToWebHandler(handler as WebHandler).build()
+        return WebTestClient.bindToWebHandler(handler).build()
     }
 
     @MethodSource("exceptionToReasonProvider")
@@ -63,7 +61,7 @@ class WebEndpointsTest {
 
         // When
         val response =
-            clientWithException(exception)
+            fallbackClientWhenCatalogFailedWith(exception)
                 .get()
                 .uri("/catalog-fallback")
                 .exchange()
@@ -89,7 +87,7 @@ class WebEndpointsTest {
 
         // When
         val response =
-            clientWithException(exception)
+            fallbackClientWhenCatalogFailedWith(exception)
                 .post()
                 .uri("/catalog-fallback")
                 .exchange()
