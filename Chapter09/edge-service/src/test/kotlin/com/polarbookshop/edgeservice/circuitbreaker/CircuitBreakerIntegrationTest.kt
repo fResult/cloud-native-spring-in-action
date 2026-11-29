@@ -99,6 +99,8 @@ class CircuitBreakerIntegrationTest(
 
     @Nested
     inner class GivenCatalogBrowsing {
+        private fun browseCatalog() = webClient.get().uri("/books").exchange()
+
         @Test
         fun `when catalog-service drops connection after retries, then degrade gracefully to empty catalog`() {
             // Given
@@ -110,7 +112,7 @@ class CircuitBreakerIntegrationTest(
             givenCatalogDropsConnectionMidStream(times = totalExpectedAttempts)
 
             // When
-            val response = webClient.get().uri("/books").exchange()
+            val response = browseCatalog()
 
             // Then
             response
@@ -131,7 +133,7 @@ class CircuitBreakerIntegrationTest(
             val expectedFallbackReason = "CATALOG_TIMEOUT"
 
             // When
-            val response = webClient.get().uri("/books").exchange()
+            val response = browseCatalog()
 
             // Then
             response
@@ -153,7 +155,7 @@ class CircuitBreakerIntegrationTest(
             catalogBreaker.transitionToOpenState()
 
             // When
-            val response = webClient.get().uri("/books").exchange()
+            val response = browseCatalog()
 
             // Then
             response
@@ -238,7 +240,7 @@ class CircuitBreakerIntegrationTest(
             .post()
             .uri("/orders")
             .contentType(MediaType.APPLICATION_JSON)
-            .bodyValue("""{"isbn":$isbn,"quantity":$quantity}""")
+            .bodyValue("""{"isbn":"$isbn","quantity":$quantity}""")
             .exchange()
 
         @Test
