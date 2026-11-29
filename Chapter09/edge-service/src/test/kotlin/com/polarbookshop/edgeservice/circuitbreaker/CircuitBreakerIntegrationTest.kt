@@ -85,10 +85,10 @@ class CircuitBreakerIntegrationTest(
         repeat(times) { mockCatalogServer.enqueue(delayedResponse) }
     }
 
-    private fun givenCatalogIsDown() {
+    private fun givenCatalogIsDown(times: Int = 1) {
         val immediateDisconnectResponse = MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build()
 
-        mockCatalogServer.enqueue(immediateDisconnectResponse)
+        repeat(times) { mockCatalogServer.enqueue(immediateDisconnectResponse) }
     }
 
     private fun givenOrderServiceAlwaysReturns(status: HttpStatus) {
@@ -135,6 +135,7 @@ class CircuitBreakerIntegrationTest(
         fun `when catalog-service takes too long to respond, then cut off and degrade gracefully with timeout reason`() {
             // Given
             val expectedFallbackReason = "CATALOG_TIMEOUT"
+            givenCatalogRespondsTooSlowly(delayMs = 450, times = 4)
 
             // When
             val response = browseCatalog()
