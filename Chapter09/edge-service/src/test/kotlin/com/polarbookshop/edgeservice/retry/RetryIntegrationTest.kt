@@ -71,7 +71,6 @@ class RetryIntegrationTest(
 
             // Then
             response.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
-
             assertEquals(expectedTotalAttempts, actualOrderInquiryAttempts)
         }
     }
