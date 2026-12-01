@@ -6,7 +6,7 @@ plugins {
     kotlin("plugin.spring") version "2.4.21"
     id("org.springframework.boot") version "4.2.0"
     id("io.spring.dependency-management") version "1.1.7"
-    id("com.diffplug.spotless") version "8.11.0"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 group = "com.polarbookshop"
@@ -33,7 +33,7 @@ extra["scramVersion"] = "3.4"
 // === Explicit dependency versions ===
 extra["mockkVersion"] = "1.14.12"
 extra["springMockKVersion"] = "5.0.1"
-extra["blockHoundVersion"] = "1.0.18.RELEASE"
+extra["blockHoundVersion"] = "1.0.19.RELEASE"
 extra["jnaVersion"] = "5.19.1"
 
 // === Explicit BOM selection ===
