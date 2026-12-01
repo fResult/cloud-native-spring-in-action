@@ -17,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.test.web.reactive.server.WebTestClient
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.toJavaDuration
@@ -72,6 +73,33 @@ class RetryIntegrationTest(
             response.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
 
             assertEquals(expectedTotalAttempts, actualOrderInquiryAttempts)
+        }
+    }
+
+    @Nested
+    inner class GivenOrderPlacement {
+        @Test
+        fun `when order-service is unavailable on POST, then fail fast without retry`() {
+            // Given
+            val expectedTotalAttempts = 1 // Non-idempotent method should not retry
+
+            val requestCountBefore = mockOrderServer.requestCount
+            givenOrderServiceAlwaysReturns(HttpStatus.SERVICE_UNAVAILABLE)
+
+            // When
+            val response =
+                webClient
+                    .post()
+                    .uri("/orders")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .bodyValue("""{"isbn":"1987654321","quantity":1}""")
+                    .exchange()
+
+            val actualOrderPlacementAttempts = mockOrderServer.requestCount - requestCountBefore
+
+            // Then
+            response.expectStatus().isEqualTo(HttpStatus.SERVICE_UNAVAILABLE)
+            assertEquals(expectedTotalAttempts, actualOrderPlacementAttempts)
         }
     }
 }
