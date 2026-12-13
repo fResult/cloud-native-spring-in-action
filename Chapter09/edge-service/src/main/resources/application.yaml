@@ -9,6 +9,8 @@ spring:
     name: edge-service
   lifecycle: # `server.shutdown` is a `graceful` value by default
     timeout-per-shutdown-phase: 15s # 30s is default
+  config:
+    import: "optional:configserver:"
   cloud:
     gateway:
       server:
