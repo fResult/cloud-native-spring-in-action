@@ -95,7 +95,6 @@ spotless {
 tasks.withType<BootBuildImage> {
     imageName = "${projectDir.name}:${project.version}"
     val tiltDev = providers.gradleProperty("tiltDev").isPresent
-    // The multi-architecture Jammy buildpack currently ships JRE 25 and 27, not 26.
     val jvmVersion =
         java.toolchain.languageVersion
             .get()
