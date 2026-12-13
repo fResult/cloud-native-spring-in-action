@@ -40,6 +40,23 @@ services:
       - SPRING_R2DBC_URL=r2dbc:postgresql://polar-postgres:5432/polardb_order
       - SPRING_FLYWAY_URL=jdbc:postgresql://polar-postgres:5432/polardb_order
 
+  edge-service:
+    depends_on:
+      - polar-redis
+    image: edge-service
+    container_name: edge-service
+    ports:
+      - "9000:9000"
+      - "8000:8000"
+    environment:
+      # Buildpacks environments variable to enable debug through a socket on port 8002
+      - BPL_DEBUG_ENABLED=true
+      - BPL_DEBUG_PORT=8000
+      - POLAR_CATALOG_SERVICE_URI=http://catalog-service:9001
+      - POLAR_ORDER_SERVICE_URI=http://order-service:9002
+      - SPRING_CLOUD_CONFIG_URI=http://config-service:8888
+      - SPRING_REDIS_HOST=polar-redis
+
   config-service:
     image: config-service
     container_name: config-service
@@ -52,6 +69,7 @@ services:
       # Buildpacks environment variable to enable debug through a socket on port 9888
       - BPL_DEBUG_ENABLED=true
       - BPL_DEBUG_PORT=9888
+
   # Backing Services
 
   polar-postgres:
