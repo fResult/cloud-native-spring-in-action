@@ -19,8 +19,8 @@ class ServerMockConfiguration {
         mockCatalogServer: MockWebServer,
         mockOrderServer: MockWebServer,
     ) = DynamicPropertyRegistrar { registry ->
-        registry.add("CATALOG_SERVICE_URI", mockCatalogServer::httpUri)
-        registry.add("ORDER_SERVICE_URI", mockOrderServer::httpUri)
+        registry.add("POLAR_CATALOG_SERVICE_URI", mockCatalogServer::httpUri)
+        registry.add("POLAR_ORDER_SERVICE_URI", mockOrderServer::httpUri)
     }
 
     @Bean

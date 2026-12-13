@@ -34,7 +34,7 @@ class GatewayMockConfiguration {
     @Bean
     fun dynamicProperties(mockWebServer: MockWebServer) =
         DynamicPropertyRegistrar { registry ->
-            registry.add("CATALOG_SERVICE_URI") { mockWebServer.url("/").toString() }
+            registry.add("POLAR_CATALOG_SERVICE_URI") { mockWebServer.url("/").toString() }
 
             registry.add("RATE_LIMITER_REPLENISH_RATE") { 1 }
             registry.add("RATE_LIMITER_BURST_CAPACITY") { 2 }
