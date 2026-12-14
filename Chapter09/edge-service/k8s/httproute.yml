@@ -2,6 +2,16 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   name: edge-route
+  labels:
+    # === Custom Labels ===
+    tier: gateway
+    # === Standard Labels ===
+    app.kubernetes.io/name: edge-route
+    #app.kubernetes.io/instance: edge-route-abcxyz
+    #app.kubernetes.io/version: "0.0.1"
+    app.kubernetes.io/component: routing
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   parentRefs:
     - name: polar-gateway

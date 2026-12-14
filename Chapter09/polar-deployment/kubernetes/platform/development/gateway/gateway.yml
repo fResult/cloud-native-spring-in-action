@@ -2,6 +2,16 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: polar-gateway
+  labels:
+    # === Custom Labels ===
+    tier: gateway
+    # === Standard Labels ===
+    app.kubernetes.io/name: polar-gateway
+    #app.kubernetes.io/instance: polar-gateway-abcxyz
+    #app.kubernetes.io/version: "0.0.1"
+    app.kubernetes.io/component: ingress-gateway
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   gatewayClassName: nginx
   listeners:

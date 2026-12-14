@@ -3,7 +3,16 @@ kind: Service
 metadata:
   name: edge-service
   labels:
+    # === Custom Labels ===
     app: edge-service
+    tier: gateway
+    # === Standard Labels ===
+    app.kubernetes.io/name: edge-service
+    #app.kubernetes.io/instance: edge-service-abcxyz
+    #app.kubernetes.io/version: "0.0.1"
+    app.kubernetes.io/component: api-gateway
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   type: ClusterIP
   selector:

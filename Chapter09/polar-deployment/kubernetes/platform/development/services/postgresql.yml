@@ -3,7 +3,16 @@ kind: ConfigMap
 metadata:
   name: postgres-config
   labels:
+    # === Custom Labels ===
     db: polar-postgres
+    tier: data
+    # === Standard Labels ===
+    app.kubernetes.io/name: postgresql
+    #app.kubernetes.io/instance: polar-postgres-abcxyz
+    app.kubernetes.io/version: "18"
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 data:
   init.sql: |
     CREATE DATABASE polardb_catalog;
@@ -16,7 +25,16 @@ kind: Deployment
 metadata:
   name: polar-postgres
   labels:
+    # === Custom Labels ===
     db: polar-postgres
+    tier: data
+    # === Standard Labels ===
+    app.kubernetes.io/name: postgresql
+    #app.kubernetes.io/instance: polar-postgres-abcxyz
+    app.kubernetes.io/version: "18"
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   selector:
     matchLabels:
@@ -24,7 +42,16 @@ spec:
   template:
     metadata:
       labels:
+        # === Custom Labels ===
         db: polar-postgres
+        tier: data
+        # === Standard Labels ===
+        app.kubernetes.io/name: postgresql
+        #app.kubernetes.io/instance: polar-postgres-abcxyz
+        app.kubernetes.io/version: "18"
+        app.kubernetes.io/component: database
+        app.kubernetes.io/part-of: polar-bookshop
+        app.kubernetes.io/managed-by: kubectl
     spec:
       containers:
       - name: polar-postgres
@@ -56,7 +83,16 @@ kind: Service
 metadata:
   name: polar-postgres
   labels:
+    # === Custom Labels ===
     db: polar-postgres
+    tier: data
+    # === Standard Labels ===
+    app.kubernetes.io/name: postgresql
+    #app.kubernetes.io/instance: polar-postgres-abcxyz
+    app.kubernetes.io/version: "18"
+    app.kubernetes.io/component: database
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   selector:
     db: polar-postgres
