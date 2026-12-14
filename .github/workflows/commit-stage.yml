@@ -23,6 +23,10 @@ jobs:
           - Chapter08/catalog-service
           - Chapter08/config-service
           - Chapter08/order-service
+          - Chapter09/catalog-service
+          - Chapter09/config-service
+          - Chapter09/edge-service
+          - Chapter09/order-service
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -37,3 +41,15 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew build
+      - name: Validate Kubernetes manifests
+        env:
+          CRD_SCHEMA: 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+        run: |
+          kubeconform --strict --summary --verbose \
+            -schema-location default \
+            -schema-location "$CRD_SCHEMA" \
+            config-service/k8s \
+            catalog-service/k8s \
+            edge-service/k8s \
+            order-service/k8s \
+            polar-deployment/kubernetes/platform
