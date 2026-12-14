@@ -56,8 +56,13 @@ jobs:
         with:
           kubeconform: latest
       - name: Validate Kubernetes manifests
+        env:
+          CRD_SCHEMA: 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
         run: |
-          kubeconform --strict --summary --verbose k8s
+          kubeconform --strict --summary --verbose \
+            -schema-location default \
+            -schema-location "$CRD_SCHEMA" \
+            k8s
   package:
     name: Package and Publish
     if: ${{ github.ref == 'refs/heads/main' }}
