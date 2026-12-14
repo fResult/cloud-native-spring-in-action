@@ -3,7 +3,16 @@ kind: Service
 metadata:
   name: config-service
   labels:
+    # === Custom Labels ===
     app: config-service
+    tier: platform
+    # === Standard Labels ===
+    app.kubernetes.io/name: config-service
+    #app.kubernetes.io/instance: config-service-abcxyz
+    #app.kubernetes.io/version: "0.0.1"
+    app.kubernetes.io/component: config-server
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   type: ClusterIP
   selector:
