@@ -41,5 +41,5 @@ spec:
               value: http://order-service
             - name: SPRING_CLOUD_CONFIG_URI
               value: http://config-service
-            - name: SPRING_REDIS_HOST
+            - name: SPRING_DATA_REDIS_HOST
               value: polar-redis
