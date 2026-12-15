@@ -1,5 +1,11 @@
 name: Commit Stage
-on: push
+on:
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '0 17 * * 5' # Every Saturday at 00:00 ICT (Friday 17:00 UTC)
+
 jobs:
   build:
     name: Build and Test ${{ matrix.project }}
