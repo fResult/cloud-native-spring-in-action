@@ -28,6 +28,12 @@ configurations {
     }
 }
 
+/*
+ * Temporary for CVE-2026-116561, CVE-2026-118028, CVE-2026-116830, CVE-2026-118233, CVE-2026-118436, CVE-2026-117517, and CVE-2026-106012.
+ * Remove when Spring Boot 4.2.1 or 4.3.0 release manages the fix.
+ */
+extra["tomcat.version"] = "11.0.30"
+
 // === Explicit BOM selection ===
 extra["springCloudVersion"] = "2026.0.0"
 
