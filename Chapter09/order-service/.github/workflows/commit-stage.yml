@@ -21,7 +21,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
       - name: Build, unit tests, and integration tests
         run: |
           chmod +x gradlew
@@ -58,6 +61,7 @@ jobs:
       - name: Validate Kubernetes manifests
         run: |
           kubeconform --strict --summary --verbose k8s
+
   package:
     name: Package and Publish
     if: ${{ github.ref == 'refs/heads/main' }}
@@ -76,7 +80,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: gradle
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
       - name: Build container image
         run: |
           chmod +x gradlew
@@ -112,3 +119,93 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish container image
         run: docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+
+  notify:
+    name: Notification Stage
+    needs:
+      - build
+      - package
+    if: always() && !cancelled()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Send Discord notification
+        env:
+          COLOR_RED: 15548997
+          COLOR_GREEN: 3066993
+          COLOR_GREY: 9807270
+          # === Pipeline Result ===
+          QUALITY_GATE_STATUS: ${{ needs.build.result }}
+          DELIVERY_STATUS: ${{ needs.package.result }}
+          # === Product Identifiers ===
+          SERVICE_NAME: Order Service
+          WORKFLOW_NAME: ${{ github.workflow }}
+          CHANGE_TRIGGER: ${{ github.event_name }}
+          TARGET_BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.repository }}
+          # === Delivery Destination ===
+          PIPELINE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
+        run: |
+          # evaluate_pipeline_outcome :: (QualityGateStatus, DeliveryStatus) -> JsonDomainEvent
+          evaluate_pipeline_outcome() {
+            local quality_gate_status="$1"
+            local delivery_status="$2"
+            case "$quality_gate_status:$delivery_status" in
+              "success:success")
+                jq -n \
+                  --arg event "RELEASE_ARTIFACT_PUBLISHED" \
+                  --arg title "🚀 Release Artifact Published: $SERVICE_NAME" \
+                  --arg desc "All quality gates passed. Container image verified and published to registry." \
+                  --arg color "$COLOR_GREEN" \
+                  '{ domain_event: $event, title: $title, desc: $desc, color: ($color | tonumber), should_mention: false }'
+                ;;
+              "success:skipped")
+                jq -n \
+                  --arg event "BRANCH_QUALITY_VERIFIED" \
+                  --arg title "✅ Quality Gate Passed: $SERVICE_NAME" \
+                  --arg desc "All unit, integration tests, and security scans passed on branch $TARGET_BRANCH." \
+                  --arg color "$COLOR_GREEN" \
+                  '{ domain_event: $event, title: $title, desc: $desc, color: ($color | tonumber), should_mention: false }'
+                ;;
+              *)
+                jq -n \
+                  --arg event "SUPPLY_CHAIN_BREACHED" \
+                  --arg title "🚨 Pipeline Failure: $SERVICE_NAME" \
+                  --arg desc "Automated verification or delivery failed. Immediate attention required." \
+                  --arg color "$COLOR_RED" \
+                  '{ domain_event: $event, title: $title, desc: $desc, color: ($color | tonumber), should_mention: true }'
+                ;;
+            esac
+          }
+
+          evaluate_pipeline_outcome "$QUALITY_GATE_STATUS" "$DELIVERY_STATUS" | \
+            jq \
+              --arg user_id "$DISCORD_USER_ID" \
+              --arg run_url "$PIPELINE_RUN_URL" \
+              --arg repo "$REPOSITORY" \
+              --arg branch "$TARGET_BRANCH" \
+              --arg trigger "$CHANGE_TRIGGER" \
+              --arg timestamp "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
+              '{
+                username: "GitHub Actions Alert",
+                content: (if .should_mention then ("<@" + $user_id + ">") else "" end),
+                allowed_mentions: { users: [$user_id] },
+                embeds: [{
+                  author: { name: ("PIPELINE EVENT: " + .domain_event) },
+                  title: .title,
+                  description: (.desc + " [View Logs](" + $run_url + ")"),
+                  url: $run_url,
+                  color: .color,
+                  fields: [
+                    { name: "Repository", value: ("`" + $repo + "`"), inline: true },
+                    { name: "Branch", value: ("`" + $branch + "`"), inline: true },
+                    { name: "Trigger", value: ("`" + $trigger + "`"), inline: true }
+                  ],
+                  footer: { text: "Polar Bookshop CI/CD" },
+                  timestamp: $timestamp
+                }]
+              }' | \
+            curl -sS --fail-with-body -H "Content-Type: application/json" -X POST -d @- "$DISCORD_WEBHOOK_URL"
