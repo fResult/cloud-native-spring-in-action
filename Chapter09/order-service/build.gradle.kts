@@ -26,8 +26,11 @@ repositories {
 /*
  * === Temporary security overrides ===
  * Override Spring portfolio to address vulnerabilities reported by Grype.
+ * - Temporary Tomcat for CVE-2026-116561, CVE-2026-118028, CVE-2026-116830, CVE-2026-118233, CVE-2026-118436, CVE-2026-117517, and CVE-2026-106012.
+ * - Temporary Scram for CVE...
  * TODO: Remove these overrides once Spring Boot 4.2.1 OR 4.3.0 is released
  */
+extra["tomcat.version"] = "11.0.30"
 extra["scramVersion"] = "3.4"
 
 // === Explicit dependency versions ===
