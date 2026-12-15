@@ -41,7 +41,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
-          cache: gradle
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: false
       - name: Build, unit tests, and integration tests
         working-directory: ${{ matrix.project }}
         run: |
