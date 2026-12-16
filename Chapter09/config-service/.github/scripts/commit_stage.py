@@ -23,6 +23,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
 
 
+UTF_8_ENCODING = "utf-8"
 SEVERITIES = MappingProxyType({"Critical": 0, "High": 1})
 GRYPE_SCAN_SUCCEEDED = 0
 GRYPE_SEVERITY_THRESHOLD_EXCEEDED = 2
@@ -75,7 +76,7 @@ def freeze(value):
 
 
 parse_json = compose(json.loads, freeze)
-read_json = compose(methodcaller("read_text", encoding="utf-8"), parse_json)
+read_json = compose(methodcaller("read_text", encoding=UTF_8_ENCODING), parse_json)
 dump_json = partial(json.dumps, default=dict)
 strip_ansi = partial(ANSI.sub, "")
 escape_markdown = partial(re.sub, r"([\\`*_~|\[\]<>])", r"\\\1")
@@ -107,7 +108,7 @@ def redactor(env):
 
 
 def write_outputs(path, **outputs):
-    with open(path, "a", encoding="utf-8") as output:
+    with open(path, "a", encoding=UTF_8_ENCODING) as output:
         for name, value in outputs.items():
             print(f"{name}={value}", file=output)
 
@@ -242,7 +243,7 @@ def run_vulnerability_gate(env, scope, target):
 
     if threshold_exceeded:
         try:
-            (report_dir / "high-critical.json").write_text(dump_json(findings), encoding="utf-8")
+            (report_dir / "high-critical.json").write_text(dump_json(findings), encoding=UTF_8_ENCODING)
         except OSError as error:
             print(f"::error::Could not save findings. {clean(error)}")
             emit(status="violated_unavailable", findings_count=len(findings))
@@ -504,29 +505,30 @@ def require_confirmation(webhook):
 
 
 confirmed_url = compose(urlsplit, require_confirmation, urlunsplit)
-encode_payload = compose(dump_json, str.encode)
+encode_payload = compose(dump_json, methodcaller("encode", UTF_8_ENCODING))
 
 
 def multipart_file(boundary, index, attachment):
     name, text = attachment
-    return (
+    header = (
         f'--{boundary}\r\nContent-Disposition: form-data; name="files[{index}]"; '
-        f'filename="{name}"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n'.encode()
-        + text.encode() + b"\r\n"
+        f'filename="{name}"\r\nContent-Type: text/plain; charset={UTF_8_ENCODING}\r\n\r\n'
     )
+    return header.encode(UTF_8_ENCODING) + text.encode(UTF_8_ENCODING) + b"\r\n"
 
 
 def encode_request(payload, files, boundary):
     body = encode_payload(payload)
     if not files:
         return body, "application/json"
+    payload_header = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\n'
+        'Content-Type: application/json\r\n\r\n'
+    )
     parts = chain(
-        (
-            f'--{boundary}\r\nContent-Disposition: form-data; name="payload_json"\r\n'
-            'Content-Type: application/json\r\n\r\n'.encode() + body + b"\r\n",
-        ),
+        (payload_header.encode(UTF_8_ENCODING) + body + b"\r\n",),
         starmap(partial(multipart_file, boundary), enumerate(files)),
-        (f"--{boundary}--\r\n".encode(),),
+        (f"--{boundary}--\r\n".encode(UTF_8_ENCODING),),
     )
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
