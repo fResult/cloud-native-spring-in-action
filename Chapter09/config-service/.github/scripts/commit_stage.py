@@ -24,6 +24,7 @@ from urllib.request import Request, urlopen
 
 
 UTF_8_ENCODING = "utf-8"
+GITHUB_CLI_TOKEN_ENV_VAR = "GH_TOKEN"
 SEVERITIES = MappingProxyType({"Critical": 0, "High": 1})
 GRYPE_SCAN_SUCCEEDED = 0
 GRYPE_SEVERITY_THRESHOLD_EXCEEDED = 2
@@ -59,6 +60,11 @@ FAILURE_DIAGNOSTIC_PATTERNS = (
 FAILURE_DIAGNOSTIC = re.compile("|".join(FAILURE_DIAGNOSTIC_PATTERNS), re.IGNORECASE)
 
 
+class GitHubSecretKey(StrEnum):
+    DISCORD_WEBHOOK_URL = "DISCORD_WEBHOOK_URL"
+    DISCORD_USER_ID = "DISCORD_USER_ID"
+
+
 def apply(value, transform):
     return transform(value)
 
@@ -90,7 +96,7 @@ strip_controls = compose(partial(filter, printable), "".join)
 
 
 def redactor(env):
-    secrets = filter(None, map(env.get, ("GH_TOKEN", "DISCORD_WEBHOOK_URL")))
+    secrets = filter(None, map(env.get, (GITHUB_CLI_TOKEN_ENV_VAR, GitHubSecretKey.DISCORD_WEBHOOK_URL)))
     return compose(
         str,
         strip_ansi,
@@ -804,7 +810,7 @@ def prepare_commit_stage_alert(env):
     run_url = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
     attempt = env["GITHUB_RUN_ATTEMPT"]
     run = f"[Run {env['GITHUB_RUN_ID']}, attempt {attempt}]({run_url}/attempts/{attempt})"
-    user_id = env.get("DISCORD_USER_ID", "")
+    user_id = env.get(GitHubSecretKey.DISCORD_USER_ID, "")
     recipient = user_id if color == "red" and user_id.isdecimal() else None
     return (
         CommitStageAlert(event, f"Config Service · {title}", color, run_url, run, recipient),
@@ -866,9 +872,10 @@ def detail_payloads(notice, sections):
 
 
 def send_commit_stage_alert(env):
-    webhook = env.get("DISCORD_WEBHOOK_URL")
+    webhook_key = GitHubSecretKey.DISCORD_WEBHOOK_URL
+    webhook = env.get(webhook_key)
     if not webhook:
-        raise RuntimeError("DISCORD_WEBHOOK_URL is missing.")
+        raise RuntimeError(f"{webhook_key} is missing.")
 
     alert, verification_job, release_job = prepare_commit_stage_alert(env)
     content = build_discord_alert_content(env, alert, verification_job, release_job)
