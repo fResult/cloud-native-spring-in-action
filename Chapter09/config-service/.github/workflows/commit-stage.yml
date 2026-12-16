@@ -172,7 +172,7 @@ jobs:
                 ;;
               *)
                 jq -n \
-                  --arg event "SUPPLY_CHAIN_BREACH" \
+                  --arg event "SUPPLY_CHAIN_BREACHED" \
                   --arg title "🚨 Pipeline Failure: $SERVICE_NAME" \
                   --arg desc "Automated verification or delivery failed. Immediate attention required." \
                   --arg color "$COLOR_RED" \
