@@ -55,7 +55,7 @@ services:
       - POLAR_CATALOG_SERVICE_URI=http://catalog-service:9001
       - POLAR_ORDER_SERVICE_URI=http://order-service:9002
       - SPRING_CLOUD_CONFIG_URI=http://config-service:8888
-      - SPRING_REDIS_HOST=polar-redis
+      - SPRING_DATA_REDIS_HOST=polar-redis
 
   config-service:
     image: config-service
