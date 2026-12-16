@@ -1,18 +1,23 @@
 import json
+import math
 import os
 import re
 import subprocess
 import sys
 import time
 import uuid
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager
 from datetime import datetime
 from enum import StrEnum
 from functools import partial, reduce
+from http import HTTPStatus
+from http.client import HTTPException
 from itertools import accumulate, chain, groupby, starmap
 from operator import attrgetter, contains, itemgetter, methodcaller
 from pathlib import Path
 from types import MappingProxyType
-from typing import Literal, NamedTuple
+from typing import BinaryIO, Literal, NamedTuple
 from urllib.error import HTTPError
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, urlopen
@@ -471,6 +476,28 @@ class DiscordError(RuntimeError):
         super().__init__(f"Discord webhook rejected message (HTTP {status}).")
 
 
+class DiscordDeliveryUnconfirmed(RuntimeError):
+    pass
+
+
+class DiscordDeliveryPolicy(NamedTuple):
+    timeout_seconds: float = 15.0
+    max_rate_limit_retries: int = 3
+    fallback_retry_delay_seconds: float = 1.0
+
+
+class DiscordMessageReceipt(NamedTuple):
+    message_id: str
+
+
+class DiscordRateLimit(NamedTuple):
+    retry_after_seconds: float | None
+
+
+DISCORD_WEBHOOK_USER_AGENT = "DiscordBot (https://github.com/fResult-PolarBookshop/config-service, 1.0)"
+OpenDiscordWebhook = Callable[..., AbstractContextManager[BinaryIO]]
+
+
 def require_confirmation(webhook):
     query = tuple((key, value) for key, value in parse_qsl(webhook.query) if key != "wait")
     return webhook._replace(query=urlencode((*query, ("wait", "true"))))
@@ -504,24 +531,128 @@ def encode_request(payload, files, boundary):
     return b"".join(parts), f"multipart/form-data; boundary={boundary}"
 
 
-def post_discord(url, payload, files=()):
-    body, content_type = encode_request(payload, files, uuid.uuid4().hex if files else "")
-    request = Request(confirmed_url(url), data=body, headers={"Content-Type": content_type})
-    for attempt in range(4):
-        try:
-            with urlopen(request, timeout=15) as response:
-                if not json.load(response).get("id"):
-                    raise RuntimeError("Discord did not confirm message delivery.")
+def new_multipart_boundary() -> str:
+    return uuid.uuid4().hex
+
+
+def build_discord_request(
+    webhook_url: str,
+    payload: Mapping[str, object],
+    files: tuple[tuple[str, str], ...],
+    boundary: str,
+) -> Request:
+    body, content_type = encode_request(payload, files, boundary)
+    try:
+        return Request(
+            confirmed_url(webhook_url),
+            data=body,
+            headers={
+                "Content-Type": content_type,
+                "User-Agent": DISCORD_WEBHOOK_USER_AGENT,
+            },
+            method="POST",
+        )
+    except ValueError:
+        raise DiscordDeliveryUnconfirmed("Discord webhook URL is invalid.") from None
+
+
+def discord_message_receipt(document: object) -> DiscordMessageReceipt:
+    """
+    >>> discord_message_receipt({"id": "123"}).message_id
+    '123'
+    >>> discord_message_receipt({})
+    Traceback (most recent call last):
+        ...
+    commit_stage.DiscordDeliveryUnconfirmed: Discord did not confirm message delivery.
+    """
+    message_id = document.get("id") if isinstance(document, Mapping) else None
+    if isinstance(message_id, str) and message_id.isascii() and message_id.isdecimal():
+        return DiscordMessageReceipt(message_id)
+    raise DiscordDeliveryUnconfirmed("Discord did not confirm message delivery.")
+
+
+def parse_discord_retry_delay(value: object) -> float | None:
+    """
+    >>> parse_discord_retry_delay("0.25")
+    0.25
+    >>> parse_discord_retry_delay(0)
+    0.0
+    >>> tuple(map(parse_discord_retry_delay, ("invalid", "-1", "inf", True, None)))
+    (None, None, None, None, None)
+    """
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return None
+    try:
+        seconds = float(value)
+    except (ValueError, OverflowError):
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
+
+
+def read_discord_rate_limit(response: HTTPError) -> DiscordRateLimit:
+    header_delay = parse_discord_retry_delay(response.headers.get("Retry-After")) if response.headers else None
+    if header_delay is not None:
+        return DiscordRateLimit(header_delay)
+    try:
+        document = json.load(response)
+    except (OSError, ValueError, HTTPException):
+        return DiscordRateLimit(None)
+    delay = document.get("retry_after") if isinstance(document, dict) else None
+    return DiscordRateLimit(parse_discord_retry_delay(delay))
+
+
+def send_discord_attempt(
+    request: Request, open_webhook: OpenDiscordWebhook, timeout_seconds: float,
+) -> DiscordMessageReceipt | DiscordRateLimit:
+    try:
+        with open_webhook(request, timeout=timeout_seconds) as response:
+            return discord_message_receipt(json.load(response))
+    except HTTPError as rejection:
+        with rejection:
+            if rejection.code == HTTPStatus.TOO_MANY_REQUESTS:
+                return read_discord_rate_limit(rejection)
+        raise DiscordError(rejection.code) from None
+    except (OSError, ValueError, HTTPException):
+        raise DiscordDeliveryUnconfirmed("Discord delivery could not be confirmed.") from None
+
+
+def post_discord(
+    webhook_url: str,
+    payload: Mapping[str, object],
+    files: tuple[tuple[str, str], ...] = (),
+    *,
+    policy: DiscordDeliveryPolicy = DiscordDeliveryPolicy(),
+    open_webhook: OpenDiscordWebhook = urlopen,
+    wait_before_retry: Callable[[float], None] = time.sleep,
+    make_boundary: Callable[[], str] = new_multipart_boundary,
+) -> None:
+    """
+    >>> from io import BytesIO
+    >>> from unittest.mock import Mock
+    >>> opener = Mock(side_effect=(
+    ...     HTTPError("https://example.com", 429, "", {"Retry-After": "0.5"}, BytesIO()),
+    ...     BytesIO(b'{"id": "123"}'),
+    ... ))
+    >>> wait = Mock()
+    >>> post_discord("https://example.com/webhook", {}, open_webhook=opener, wait_before_retry=wait)
+    >>> opener.call_count
+    2
+    >>> wait.assert_called_once_with(0.5)
+    """
+    if policy.max_rate_limit_retries < 0:
+        raise ValueError("Discord rate-limit retry budget must be nonnegative.")
+    boundary = make_boundary() if files else ""
+    request = build_discord_request(webhook_url, payload, files, boundary)
+    for retries_remaining in range(policy.max_rate_limit_retries, -1, -1):
+        result = send_discord_attempt(request, open_webhook, policy.timeout_seconds)
+        if isinstance(result, DiscordMessageReceipt):
             return
-        except HTTPError as error:
-            if error.code != 429 or attempt == 3:
-                raise DiscordError(error.code) from None
-            retry_after = error.headers.get("Retry-After")
-            if retry_after is None:
-                retry_after = json.load(error).get("retry_after", 1)
-            time.sleep(float(retry_after))
-        except (OSError, ValueError):
-            raise RuntimeError("Discord delivery could not be confirmed.") from None
+        if retries_remaining == 0:
+            raise DiscordError(HTTPStatus.TOO_MANY_REQUESTS)
+        wait_before_retry(
+            result.retry_after_seconds
+            if result.retry_after_seconds is not None else policy.fallback_retry_delay_seconds
+        )
 
 
 class CommitStageJob(NamedTuple):
@@ -719,7 +850,7 @@ def send_main(send, notice, content, description):
         send(payload(description), content.files)
         return content.overflow
     except DiscordError as error:
-        if not content.files or error.status not in (400, 413):
+        if not content.files or error.status not in (HTTPStatus.BAD_REQUEST, HTTPStatus.REQUEST_ENTITY_TOO_LARGE):
             raise
     send(compose(attachment_fallback, payload)(description))
     return content.overflow + content.diagnostic_fallback
