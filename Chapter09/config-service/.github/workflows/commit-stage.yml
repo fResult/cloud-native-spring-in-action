@@ -13,8 +13,14 @@ jobs:
     permissions:
       contents: read
       security-events: write
+    outputs:
+      scan_status: ${{ steps.scan.outputs.status }}
+      findings_count: ${{ steps.scan.outputs.findings_count }}
+      findings_artifact: ${{ steps.scan.outputs.findings_artifact }}
+      grype_version: ${{ steps.grype_release.outputs.version }}
     steps:
       - name: Checkout source code
+        id: checkout
         uses: actions/checkout@v7
       - name: Set up JDK
         uses: actions/setup-java@v6
@@ -29,29 +35,38 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew build
-      - name: Code vulnerability report
-        id: source_scan_report
-        uses: anchore/scan-action@v7
+      - name: Resolve latest stable Grype release
+        id: grype_release
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          version=$(gh api repos/anchore/grype/releases/latest --jq '.tag_name')
+          if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::GitHub did not return a stable Grype release tag."
+            exit 1
+          fi
+          printf 'Grype release %s\n' "$version"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+      - name: Download Grype for source scan
+        id: grype
+        if: ${{ !cancelled() && steps.grype_release.outcome == 'success' }}
+        uses: anchore/scan-action/download-grype@v7.4.3
         with:
-          path: ${{ github.workspace }}
-          fail-build: false
-          severity-cutoff: high
-          output-format: sarif
+          grype-version: ${{ steps.grype_release.outputs.version }}
           cache-db: true
+      - name: Scan source and enforce vulnerability policy
+        id: scan
+        if: ${{ !cancelled() && steps.grype.outcome == 'success' }}
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: python3 .github/scripts/commit_stage.py scan source "dir:$GITHUB_WORKSPACE"
       - name: Upload source vulnerability report
-        if: ${{ always() && steps.source_scan_report.outputs.sarif != '' }}
+        if: ${{ !cancelled() && steps.scan.outputs.sarif != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: ${{ steps.source_scan_report.outputs.sarif }}
-      - name: Enforce source vulnerability threshold
-        if: ${{ always() }}
-        uses: anchore/scan-action@v7
-        with:
-          path: ${{ github.workspace }}
-          fail-build: true
-          severity-cutoff: high
-          output-format: table
-          cache-db: true
+          sarif_file: ${{ steps.scan.outputs.sarif }}
       - name: Set up Arkade
         uses: alexellis/setup-arkade@v4
       - name: Install kubeconform
@@ -60,6 +75,14 @@ jobs:
           kubeconform: latest
       - name: Validate Kubernetes manifests
         run: kubeconform --strict --summary --verbose k8s
+      - name: Save source findings for Discord
+        if: ${{ !cancelled() && steps.scan.outputs.findings_artifact != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.scan.outputs.findings_artifact }}
+          path: ${{ runner.temp }}/commit-stage-source/high-critical.json
+          if-no-files-found: error
 
   package:
     name: Package and Publish
@@ -70,6 +93,10 @@ jobs:
       contents: read
       packages: write
       security-events: write
+    outputs:
+      scan_status: ${{ steps.scan.outputs.status }}
+      findings_count: ${{ steps.scan.outputs.findings_count }}
+      findings_artifact: ${{ steps.scan.outputs.findings_artifact }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7
@@ -86,28 +113,22 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew bootBuildImage --imageName "$REGISTRY/$IMAGE_NAME:$VERSION"
-      - name: OCI image vulnerability report
-        id: image_scan_report
-        uses: anchore/scan-action@v7
+      - name: Download Grype for image scan
+        id: grype
+        uses: anchore/scan-action/download-grype@v7.4.3
         with:
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
-          fail-build: false
-          severity-cutoff: high
-          output-format: sarif
+          grype-version: ${{ needs.build.outputs.grype_version }}
           cache-db: true
+      - name: Scan image and enforce vulnerability policy
+        id: scan
+        env:
+          GRYPE: ${{ steps.grype.outputs.cmd }}
+        run: python3 .github/scripts/commit_stage.py scan image "docker:$REGISTRY/$IMAGE_NAME:$VERSION"
       - name: Upload image vulnerability report
-        if: ${{ always() && steps.image_scan_report.outputs.sarif != '' }}
+        if: ${{ !cancelled() && steps.scan.outputs.sarif != '' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
-          sarif_file: ${{ steps.image_scan_report.outputs.sarif }}
-      - name: Enforce image vulnerability threshold
-        uses: anchore/scan-action@v7
-        with:
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
-          fail-build: true
-          severity-cutoff: high
-          output-format: table
-          cache-db: true
+          sarif_file: ${{ steps.scan.outputs.sarif }}
       - name: Log into container registry
         uses: docker/login-action@v4
         with:
@@ -116,6 +137,14 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish container image
         run: docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+      - name: Save image findings for Discord
+        if: ${{ !cancelled() && steps.scan.outputs.findings_artifact != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.scan.outputs.findings_artifact }}
+          path: ${{ runner.temp }}/commit-stage-image/high-critical.json
+          if-no-files-found: error
 
   notify:
     name: Notification Stage
