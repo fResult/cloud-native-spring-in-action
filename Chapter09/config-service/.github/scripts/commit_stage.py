@@ -30,12 +30,27 @@ FIX_STATES = MappingProxyType({
 DESCRIPTION_LIMIT = 3500
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 GRYPE_TABLE_HEADER = re.compile(r"^NAME\s+INSTALLED\s+FIXED.IN\s+TYPE\s+VULNERABILITY\s+SEVERITY\b")
-DIAGNOSTIC = re.compile(
-    r"##\[error\]|(?:^|\s)(?:error|fatal|failed|failure|denied|unauthorized|forbidden)\b"
-    r"|\b\w+(?:Exception|Error)\b|\b(?:expected|actual|caused by):"
-    r"|\bFAILED\b|^\* (?:What went wrong|Try):",
-    re.IGNORECASE,
+GITHUB_ERROR_ANNOTATION = "##[error]"
+FAILURE_STATUS_PATTERN = r"(?:^|\s)(?:error|fatal|failed|failure)\b"
+ACCESS_DENIAL_PATTERN = r"(?:^|\s)(?:denied|unauthorized|forbidden)\b"
+EXCEPTION_TYPE_PATTERN = r"\b\w+(?:Exception|Error)\b"
+ASSERTION_OR_CAUSE_PATTERN = r"\b(?:expected|actual|caused by):"
+TEST_FAILURE_MARKER_PATTERN = r"\bFAILED\b"
+GRADLE_FAILURE_HEADING = "* What went wrong:"
+GRADLE_ADVICE_HEADING = "* Try:"
+GRADLE_DIAGNOSTIC_HEADING_PATTERN = (
+    rf"^(?:{re.escape(GRADLE_FAILURE_HEADING)}|{re.escape(GRADLE_ADVICE_HEADING)})"
 )
+FAILURE_DIAGNOSTIC_PATTERNS = (
+    re.escape(GITHUB_ERROR_ANNOTATION),
+    FAILURE_STATUS_PATTERN,
+    ACCESS_DENIAL_PATTERN,
+    EXCEPTION_TYPE_PATTERN,
+    ASSERTION_OR_CAUSE_PATTERN,
+    TEST_FAILURE_MARKER_PATTERN,
+    GRADLE_DIAGNOSTIC_HEADING_PATTERN,
+)
+FAILURE_DIAGNOSTIC = re.compile("|".join(FAILURE_DIAGNOSTIC_PATTERNS), re.IGNORECASE)
 
 
 def apply(value, transform):
@@ -356,10 +371,13 @@ def parse_log_line(windows, previous, record):
         previous.in_table and len(re.split(r"\s{2,}", line)) >= 6
     ):
         return LogState(previous.in_gradle, in_table=True)
-    in_gradle = (previous.in_gradle or line.startswith("* What went wrong:")) and not line.startswith(
-        ("* Try:", "* Exception is:", "* Get more help at")
+    in_gradle = (previous.in_gradle or line.startswith(GRADLE_FAILURE_HEADING)) and not line.startswith(
+        (GRADLE_ADVICE_HEADING, "* Exception is:", "* Get more help at")
     )
-    diagnostic = line.removeprefix("##[error]").strip() if in_gradle or DIAGNOSTIC.search(line) else ""
+    diagnostic = (
+        line.removeprefix(GITHUB_ERROR_ANNOTATION).strip()
+        if in_gradle or FAILURE_DIAGNOSTIC.search(line) else ""
+    )
     return LogState(in_gradle, diagnostic=diagnostic)
 
 
