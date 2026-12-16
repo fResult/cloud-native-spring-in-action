@@ -52,21 +52,19 @@ jobs:
           severity-cutoff: high
           output-format: table
           cache-db: true
-      - name: Setup tools
+      - name: Set up Arkade
         uses: alexellis/setup-arkade@v4
-      - name: Install tools
+      - name: Install kubeconform
         uses: alexellis/arkade-get@master
         with:
           kubeconform: latest
       - name: Validate Kubernetes manifests
-        run: |
-          kubeconform --strict --summary --verbose k8s
+        run: kubeconform --strict --summary --verbose k8s
 
   package:
     name: Package and Publish
     if: ${{ github.ref == 'refs/heads/main' }}
-    needs:
-      - build
+    needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -87,8 +85,7 @@ jobs:
       - name: Build container image
         run: |
           chmod +x gradlew
-          ./gradlew bootBuildImage \
-            --imageName ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+          ./gradlew bootBuildImage --imageName "$REGISTRY/$IMAGE_NAME:$VERSION"
       - name: OCI image vulnerability report
         id: image_scan_report
         uses: anchore/scan-action@v7
@@ -125,7 +122,7 @@ jobs:
     needs:
       - build
       - package
-    if: always() && !cancelled()
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
