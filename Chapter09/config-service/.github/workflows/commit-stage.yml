@@ -53,7 +53,7 @@ jobs:
       - name: Download Grype for source scan
         id: grype
         if: ${{ !cancelled() && steps.grype_release.outcome == 'success' }}
-        uses: anchore/scan-action/download-grype@v7.4.3
+        uses: anchore/scan-action/download-grype@v7
         with:
           grype-version: ${{ steps.grype_release.outputs.version }}
           cache-db: true
