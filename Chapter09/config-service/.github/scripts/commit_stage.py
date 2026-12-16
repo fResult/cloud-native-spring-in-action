@@ -1,5 +1,3 @@
-"""Run the vulnerability gate and publish its results to Discord."""
-
 import json
 import os
 import re
@@ -21,6 +19,8 @@ from urllib.request import Request, urlopen
 
 
 SEVERITIES = MappingProxyType({"Critical": 0, "High": 1})
+GRYPE_SCAN_SUCCEEDED = 0
+GRYPE_SEVERITY_THRESHOLD_EXCEEDED = 2
 COLORS = MappingProxyType({"green": 3066993, "red": 15548997})
 FIX_STATES = MappingProxyType({
     "not-fixed": "No fix yet",
@@ -43,7 +43,6 @@ def apply(value, transform):
 
 
 def compose(*transforms):
-    """Compose transforms in data-flow order."""
     return partial(reduce, apply, transforms)
 
 
@@ -98,8 +97,6 @@ violates_vulnerability_policy = compose(finding_severity, partial(contains, SEVE
 
 
 class PackageAdvisoryMatch(NamedTuple):
-    """A Grype finding keyed by package identity, installed version, and advisory."""
-
     identity: tuple
     finding: MappingProxyType
 
@@ -152,8 +149,7 @@ merge_group = compose(
 
 
 def blocking_findings_for(scope: Literal["source", "image"]):
-    """Build a Grype-report reader for unique High and Critical findings.
-
+    """
     >>> blocking_findings_for("image")({"matches": ()})
     ()
     >>> medium = {"vulnerability": {"severity": "Medium"}}
@@ -198,8 +194,9 @@ def run_vulnerability_gate(env, scope, target):
         result = 1
 
     findings = ()
-    if result in (0, 2):
-        # Grype writes reports even when the vulnerability threshold makes it exit 2.
+    scan_succeeded = result == GRYPE_SCAN_SUCCEEDED
+    threshold_exceeded = result == GRYPE_SEVERITY_THRESHOLD_EXCEEDED
+    if scan_succeeded or threshold_exceeded:
         sarif_available = False
         try:
             if not read_json(sarif)["runs"]:
@@ -212,18 +209,18 @@ def run_vulnerability_gate(env, scope, target):
 
         try:
             findings = compose(read_json, blocking_findings_for(scope))(report)
-            if bool(findings) != (result == 2):
+            if bool(findings) != threshold_exceeded:
                 raise ValueError("JSON findings disagree with the Grype exit code.")
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
             print(f"::error::Scan report unavailable. {clean(error)}")
-            emit(status="violated_unavailable" if result == 2 else "report_error")
+            emit(status="violated_unavailable" if threshold_exceeded else "report_error")
             return result or 1
 
-        if result == 0 and not sarif_available:
+        if scan_succeeded and not sarif_available:
             emit(status="report_error")
             return 1
 
-    if result == 2:
+    if threshold_exceeded:
         try:
             (report_dir / "high-critical.json").write_text(dump_json(findings), encoding="utf-8")
         except OSError as error:
@@ -236,25 +233,19 @@ def run_vulnerability_gate(env, scope, target):
             findings_artifact=f"commit-stage-{scope}-{env['GITHUB_RUN_ATTEMPT']}",
         )
     else:
-        emit(status="passed" if result == 0 else "scanner_error")
+        emit(status="passed" if scan_succeeded else "scanner_error")
     return result
 
 
 JobResult = Literal["success", "failure", "cancelled", "skipped"]
-PublicationStepResult = Literal["success", "failure", "cancelled", "skipped", ""]
 
 
 class CommitStageEvidence(NamedTuple):
-    """Branch verification and registry results for a single workflow attempt.
-
-    An empty publication step result means GitHub supplied no step outcome.
-    """
-
     targets_main: bool
     branch_verification: JobResult
     release_job: JobResult
-    registry_login: PublicationStepResult = ""
-    image_push: PublicationStepResult = ""
+    registry_login: JobResult | None = None
+    image_push: JobResult | None = None
 
 
 class CommitStageEvent(StrEnum):
@@ -266,8 +257,7 @@ class CommitStageEvent(StrEnum):
 
 
 def decide_commit_stage_event(evidence: CommitStageEvidence) -> CommitStageEvent:
-    """Report what happened to the branch or release candidate.
-
+    """
     >>> decide_commit_stage_event(CommitStageEvidence(False, "success", "skipped")).value
     'BRANCH_QUALITY_VERIFIED'
     >>> decide_commit_stage_event(CommitStageEvidence(False, "failure", "skipped")).value
@@ -517,8 +507,6 @@ def post_discord(url, payload, files=()):
 
 
 class CommitStageJob(NamedTuple):
-    """A GitHub Actions job and the evidence it produced for this commit."""
-
     scan_target: Literal["source", "image"]
     title: str
     result: JobResult
@@ -526,16 +514,12 @@ class CommitStageJob(NamedTuple):
 
 
 class CommitStageJobSummary(NamedTuple):
-    """Lines for the alert, blocking findings, and job diagnostics."""
-
     summary: tuple
     findings: tuple
     diagnostics: tuple
 
 
 class CommitStageAlert(NamedTuple):
-    """A Commit Stage event and its Discord presentation."""
-
     event: CommitStageEvent
     title: str
     color: str
@@ -545,8 +529,6 @@ class CommitStageAlert(NamedTuple):
 
 
 class DiscordAlertContent(NamedTuple):
-    """Alert text, attachments, and numbered follow-ups for long reports."""
-
     summary: tuple
     files: tuple = ()
     overflow: tuple = ()
@@ -659,8 +641,8 @@ def prepare_commit_stage_alert(env):
         env["GITHUB_REF"] == "refs/heads/main",
         verification_job.result,
         release_job.result,
-        release_job.outputs.get("login_outcome", ""),
-        release_job.outputs.get("push_outcome", ""),
+        release_job.outputs.get("login_outcome") or None,
+        release_job.outputs.get("push_outcome") or None,
     )
     event = decide_commit_stage_event(evidence)
     title, color = (
