@@ -14,6 +14,7 @@ jobs:
       contents: read
       security-events: write
     outputs:
+      job_id: ${{ job.check_run_id }}
       scan_status: ${{ steps.scan.outputs.status }}
       findings_count: ${{ steps.scan.outputs.findings_count }}
       findings_artifact: ${{ steps.scan.outputs.findings_artifact }}
@@ -94,9 +95,13 @@ jobs:
       packages: write
       security-events: write
     outputs:
+      job_id: ${{ job.check_run_id }}
       scan_status: ${{ steps.scan.outputs.status }}
       findings_count: ${{ steps.scan.outputs.findings_count }}
       findings_artifact: ${{ steps.scan.outputs.findings_artifact }}
+      login_outcome: ${{ steps.registry_login.outcome }}
+      push_outcome: ${{ steps.publish.outcome }}
+      digest: ${{ steps.publish.outputs.digest }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@v7
@@ -130,13 +135,18 @@ jobs:
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
       - name: Log into container registry
+        id: registry_login
         uses: docker/login-action@v4
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Publish container image
-        run: docker push ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ env.VERSION }}
+        id: publish
+        run: |
+          docker push "$REGISTRY/$IMAGE_NAME:$VERSION" | tee "$RUNNER_TEMP/config-service-docker-push.log"
+          awk '/digest: sha256:/ { print "digest=" $3 }' "$RUNNER_TEMP/config-service-docker-push.log" >> "$GITHUB_OUTPUT"
+        shell: bash
       - name: Save image findings for Discord
         if: ${{ !cancelled() && steps.scan.outputs.findings_artifact != '' }}
         continue-on-error: true
@@ -155,83 +165,33 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read
     steps:
+      - name: Checkout notification script
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Get source findings
+        if: ${{ needs.build.outputs.findings_artifact != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.findings_artifact }}
+          path: ${{ runner.temp }}/discord-findings/source
+      - name: Get image findings
+        if: ${{ needs.package.outputs.findings_artifact != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.package.outputs.findings_artifact }}
+          path: ${{ runner.temp }}/discord-findings/image
       - name: Send Discord notification
         env:
-          COLOR_RED: 15548997
-          COLOR_GREEN: 3066993
-          COLOR_GREY: 9807270
-          # === Pipeline Result ===
-          QUALITY_GATE_STATUS: ${{ needs.build.result }}
-          DELIVERY_STATUS: ${{ needs.package.result }}
-          # === Product Identifiers ===
-          SERVICE_NAME: Config Service
-          WORKFLOW_NAME: ${{ github.workflow }}
-          CHANGE_TRIGGER: ${{ github.event_name }}
-          TARGET_BRANCH: ${{ github.ref_name }}
-          REPOSITORY: ${{ github.repository }}
-          # === Delivery Destination ===
-          PIPELINE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH_VERIFICATION_RESULT: ${{ needs.build.result }}
+          BRANCH_VERIFICATION_OUTPUTS: ${{ toJSON(needs.build.outputs) }}
+          RELEASE_JOB_RESULT: ${{ needs.package.result }}
+          RELEASE_JOB_OUTPUTS: ${{ toJSON(needs.package.outputs) }}
+          GH_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_USER_ID: ${{ secrets.DISCORD_USER_ID }}
-        run: |
-          # evaluate_pipeline_outcome :: (QualityGateStatus, DeliveryStatus) -> JsonDomainEvent
-          evaluate_pipeline_outcome() {
-            local quality_gate_status="$1"
-            local delivery_status="$2"
-            case "$quality_gate_status:$delivery_status" in
-              "success:success")
-                jq -n \
-                  --arg event "RELEASE_ARTIFACT_PUBLISHED" \
-                  --arg title "🚀 Release Artifact Published: $SERVICE_NAME" \
-                  --arg desc "All quality gates passed. Container image verified and published to registry." \
-                  --arg color "$COLOR_GREEN" \
-                  '{ domain_event: $event, title: $title, desc: $desc, color: ($color | tonumber), should_mention: false }'
-                ;;
-              "success:skipped")
-                jq -n \
-                  --arg event "BRANCH_QUALITY_VERIFIED" \
-                  --arg title "✅ Quality Gate Passed: $SERVICE_NAME" \
-                  --arg desc "All unit, integration tests, and security scans passed on branch $TARGET_BRANCH." \
-                  --arg color "$COLOR_GREEN" \
-                  '{ domain_event: $event, title: $title, desc: $desc, color: ($color | tonumber), should_mention: false }'
-                ;;
-              *)
-                jq -n \
-                  --arg event "SUPPLY_CHAIN_BREACHED" \
-                  --arg title "🚨 Pipeline Failure: $SERVICE_NAME" \
-                  --arg desc "Automated verification or delivery failed. Immediate attention required." \
-                  --arg color "$COLOR_RED" \
-                  '{ domain_event: $event, title: $title, desc: $desc, color: ($color | tonumber), should_mention: true }'
-                ;;
-            esac
-          }
-
-          evaluate_pipeline_outcome "$QUALITY_GATE_STATUS" "$DELIVERY_STATUS" | \
-            jq \
-              --arg user_id "$DISCORD_USER_ID" \
-              --arg run_url "$PIPELINE_RUN_URL" \
-              --arg repo "$REPOSITORY" \
-              --arg branch "$TARGET_BRANCH" \
-              --arg trigger "$CHANGE_TRIGGER" \
-              --arg timestamp "$(date -u +'%Y-%m-%dT%H:%M:%SZ')" \
-              '{
-                username: "GitHub Actions Alert",
-                content: (if .should_mention then ("<@" + $user_id + ">") else "" end),
-                allowed_mentions: { users: [$user_id] },
-                embeds: [{
-                  author: { name: ("PIPELINE EVENT: " + .domain_event) },
-                  title: .title,
-                  description: (.desc + " [View Logs](" + $run_url + ")"),
-                  url: $run_url,
-                  color: .color,
-                  fields: [
-                    { name: "Repository", value: ("`" + $repo + "`"), inline: true },
-                    { name: "Branch", value: ("`" + $branch + "`"), inline: true },
-                    { name: "Trigger", value: ("`" + $trigger + "`"), inline: true }
-                  ],
-                  footer: { text: "Polar Bookshop CI/CD" },
-                  timestamp: $timestamp
-                }]
-              }' | \
-            curl -sS --fail-with-body -H "Content-Type: application/json" -X POST -d @- "$DISCORD_WEBHOOK_URL"
+        run: python3 .github/scripts/commit_stage.py notify
