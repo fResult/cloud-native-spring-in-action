@@ -119,6 +119,28 @@ kubectl --context polar get gatewayclass nginx
 The setup is ready when the deployment rolls out and the `nginx` GatewayClass shows `ACCEPTED=True`.\
 The Chapter 9 Gateway manifest uses that class.
 
+## Validate K8s Definition
+
+> [!IMPORTANT]
+> Since the Gateway and HTTPRoute APIs are the CRDs (Custom Resource Definitions), we have to assign the `-schema-location` both `default`, and the specific URL.
+
+```bash
+kubeconform --strict --summary --verbose \
+  -schema-location default \
+  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
+  config-service/k8s \
+  catalog-service/k8s \
+  edge-service/k8s \
+  order-service/k8s \
+  polar-deployment/kubernetes/platform
+```
+
+At the last line of the result should be something like this.
+
+```console
+Summary: 12 resources found in 10 files - Valid: 12, Invalid: 0, Errors: 0, Skipped: 0
+```
+
 ---
 
 <footer>
