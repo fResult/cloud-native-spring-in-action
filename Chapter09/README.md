@@ -21,6 +21,104 @@ Make sure that you are in `Chapter09` directory.
 /path/to/cloud-native-spring-in-action/Chapter09
 ```
 
+## Prerequisites
+
+Complete the host setup first. For the [host exercises](#run-the-application-on-the-host), you can proceed directly to starting the application. Continue with the Minikube setup if you want to use Kubernetes.
+
+On Windows, run the shell commands and Tilt build helpers from WSL.
+
+### 1. Set up the host tools
+
+- **JDK 25** and the included Gradle wrappers. All four services pin Liberica JDK `25.0.5.0+11-librca` in their `.sdkmanrc` files. Any JDK 25 distribution works.
+- **Docker Desktop** or **Docker Engine with the Docker Compose plugin**. Start Docker before running the examples or any tests that use Testcontainers.
+- **HTTPie** for the API examples as written (`http`). You can also send equivalent requests with `curl`. The circuit-breaker exercises use **ApacheBench** (`ab`).
+
+To use the pinned JDK, install SDKMAN! if you need it, then open a new terminal in `Chapter09/`. [SDKMAN! installation guide](https://sdkman.io/install)
+
+```bash
+curl -fsSL https://get.sdkman.io | bash
+```
+
+Install the pinned JDK once and select it in your shell.\
+Run `sdk use java 25.0.5.0+11-librca` in each new terminal you use to start a service.
+
+```bash
+(cd config-service && sdk env install)
+sdk use java 25.0.5.0+11-librca
+```
+
+On macOS, install HTTPie with `brew install httpie`.\
+Check your JDK and Docker setup before continuing.
+
+```bash
+java -version
+(cd config-service && ./gradlew --version)
+docker info --format '{{.ServerVersion}}'
+docker compose version
+```
+
+Check that Java reports version 25, the Gradle wrapper starts, and Docker returns a server version.\
+Use `http --version` and `ab -V` to check the tools for the exercises you plan to run.
+
+### 2. Start the local Kubernetes cluster
+
+On macOS, install the Kubernetes tools with Homebrew.
+
+```bash
+brew install kubectl minikube helm tilt
+```
+
+On Linux or WSL, use the official installation guides.\
+[kubectl](https://kubernetes.io/docs/tasks/tools/) · [Minikube](https://minikube.sigs.k8s.io/docs/start/) · [Helm](https://helm.sh/docs/intro/install/) · [Tilt](https://docs.tilt.dev/install.html)
+
+Start or resume the `polar` profile with Docker.\
+This is the profile the Tilt image helpers load application images into.
+
+```bash
+kubectl version --client
+minikube version
+helm version --short
+tilt version
+
+minikube start --cpus 2 --memory 4g --driver docker --profile polar
+kubectl config use-context polar
+kubectl --context polar get nodes
+```
+
+Continue when the `polar` node shows `Ready` and Kubernetes is version 1.32 or newer.\
+Headlamp Desktop is optional for inspecting the cluster. \
+Kubeconform is only needed for [manifest validation](#validate-k8s-definition).
+
+### 3. Install Gateway API and NGINX Gateway Fabric
+
+Install the Gateway API v1.7.1 Standard CRDs before installing the NGINX Gateway Fabric 2.9.2 controller.\
+The two versions are pinned to the pair listed by NGINX.\
+Both install commands can be rerun on the `polar` cluster.\
+[NGINX compatibility table](https://github.com/nginx/nginx-gateway-fabric/blob/main/README.md#technical-specifications) · [Helm installation guide](https://docs.f5.com/nginx-gateway-fabric/2/install/helm/)
+
+```bash
+kubectl --context polar apply --server-side \
+  -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
+
+kubectl --context polar wait --for=condition=Established --timeout=60s \
+  crd/gatewayclasses.gateway.networking.k8s.io \
+  crd/gateways.gateway.networking.k8s.io \
+  crd/httproutes.gateway.networking.k8s.io
+```
+
+```bash
+helm upgrade --install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric \
+  --version 2.9.2 --kube-context polar --namespace nginx-gateway --create-namespace
+
+kubectl --context polar --namespace nginx-gateway rollout status \
+  deployment/ngf-nginx-gateway-fabric --timeout=5m
+kubectl --context polar wait --for=condition=Accepted --timeout=2m gatewayclass/nginx
+kubectl --context polar get gatewayclass nginx
+```
+
+The setup is ready when the deployment rolls out and the `nginx` GatewayClass shows `ACCEPTED=True`.\
+The Chapter 9 Gateway manifest uses that class.
+
 ---
 
 <footer>
