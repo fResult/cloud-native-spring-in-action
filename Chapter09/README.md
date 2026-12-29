@@ -179,7 +179,8 @@ Check that the first book is available before submitting an order.\
 http --check-status :9001/books/1234567891
 ```
 
-Start Order Service and wait for `GET /orders` to return `200 OK`. Order uses PostgreSQL at startup and contacts Catalog when you submit an order.
+Start Order Service and wait for `GET /orders` to return `200 OK`.\
+Order uses PostgreSQL at startup and contacts Catalog when you submit an order.
 
 ```bash
 (cd order-service && ./gradlew bootRun)
@@ -189,7 +190,8 @@ Start Order Service and wait for `GET /orders` to return `200 OK`. Order uses Po
 http --check-status :9002/orders
 ```
 
-Start Edge Service. Once it is running on port `9000`, use the requests below to verify both gateway routes.
+Start Edge Service.\
+Once it is running on port `9000`, use the requests below to verify both gateway routes.
 
 ```bash
 (cd edge-service && ./gradlew bootRun)
@@ -204,7 +206,9 @@ http --check-status :9000/books
 http --check-status POST :9000/orders isbn=1234567891 quantity:=1
 ```
 
-`GET /books` should return `200 OK` with both preloaded books. `POST /orders` should return `201 Created` with `status` set to `ACCEPTED`. Order also returns `201 Created` when it saves a `REJECTED` order, so check the response body for the order status.
+`GET /books` should return `200 OK` with both preloaded books.\
+`POST /orders` should return `201 Created` with `status` set to `ACCEPTED`.\
+Order also returns `201 Created` when it saves a `REJECTED` order, so check the response body for the order status.
 
 <details>
 <summary>Equivalent <code>curl</code> commands for the gateway requests</summary>
@@ -220,7 +224,10 @@ curl --fail-with-body -i http://localhost:9000/orders \
 
 #### Fault Tolerance Situation
 
-Stop Catalog, Order, and Edge with <kbd>Ctrl</kbd>+<kbd>C</kbd> in their terminals. Keep Config Service, PostgreSQL, and Redis running. Restart Edge to clear the circuit breaker history from the previous requests. Raise the Redis rate limiter's burst capacity for the benchmark so all 21 requests can reach the circuit breaker.
+Let's stop **Catalog**, **Order**, and **Edge** services with <kbd>Ctrl</kbd>+<kbd>C</kbd> in their terminals.\
+Keep Config Service, PostgreSQL, and Redis running.\
+Restart Edge to clear the circuit breaker history from the previous requests.\
+Raise the Redis rate limiter's burst capacity for the benchmark so all 21 requests can reach the circuit breaker.
 
 ```bash
 (cd edge-service && RATE_LIMITER_BURST_CAPACITY=100 ./gradlew bootRun)
@@ -238,7 +245,7 @@ Complete requests:      21
 Non-2xx responses:      21
 ```
 
-Notice that the console of Edge Service process:
+**Notice that the console of Edge Service process:**
 
 As the circuit breaker is configured to trip to the open state when at least 50% of the calls in a 20-sized time window fails.\
 Since we have just started the application, the circuit will transition to open state after 20 requests.\
@@ -250,7 +257,7 @@ Event ERROR published: 2026-11-21T01:06:01.676425+07:00[Asia/Bangkok]: CircuitBr
 ```
 
 At the 20th request, a `FAILURE_RATE_EXCEEDED` event is recorded because it exceeded the failure threshold.\
-That will result in a `STATE_TRANSITION` event that will open the circuit.\
+That will result in a `STATE_TRANSITION` event that will open the circuit.
 
 ```console
 Event ERROR published: 2026-11-21T01:06:01.678957+07:00[Asia/Bangkok]: CircuitBreaker 'orderCircuitBreaker' recorded an error: 'io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused (connect failed): localhost/[0:0:0:0:0:0:0:1]:9002'. Elapsed time: xxx ms
@@ -266,7 +273,8 @@ Event NOT_PERMITTED published: 2026-11-21T01:06:01.681718+07:00[Asia/Bangkok]: C
 ```
 
 Now, let's see what happens when we call a `GET` endpoint for which both retries and fallback have been configured.\
-Stop Edge with <kbd>Ctrl</kbd>+<kbd>C</kbd> and restart it to clear its circuit breaker state. Wait for it to finish starting before sending requests.
+Stop Edge with <kbd>Ctrl</kbd>+<kbd>C</kbd> and restart it to clear its circuit breaker state.\
+Wait for it to finish starting before sending requests.
 
 ```bash
 (cd edge-service && RATE_LIMITER_BURST_CAPACITY=100 ./gradlew bootRun)
@@ -278,16 +286,23 @@ Run the Catalog benchmark through Edge.
 ab -n 21 -c 1 http://localhost:9000/books
 ```
 
-Check the Edge logs for the `catalogCircuitBreaker` state transition. Catalog's read fallback returns `200 OK`, so the benchmark can report successful HTTP responses while the circuit is open. Send the requests below to inspect the fallback responses.
+Check the Edge logs for the `catalogCircuitBreaker` state transition.\
+Catalog's read fallback returns `200 OK`, so the benchmark can report successful HTTP responses while the circuit is open.\
+Send the requests below to inspect the fallback responses.
 
 ```bash
 http :9000/books
 http POST :9000/books
 ```
 
-The `GET` returns an empty JSON list (`[]`) and an `X-Fallback-Reason` response header. The `POST` returns `503 Service Unavailable` with an `application/problem+json` response. When the circuit is open, the reason is `CIRCUIT_OPEN`. [Edge gateway routes](edge-service/src/main/resources/application.yaml) · [Fallback handlers](edge-service/src/main/kotlin/com/polarbookshop/edgeservice/web/WebEndpoints.kt)
+The `GET` returns an empty JSON list (`[]`) and an `X-Fallback-Reason` response header.\
+The `POST` returns `503 Service Unavailable` with an `application/problem+json` response.\
+When the circuit is open, the reason is `CIRCUIT_OPEN`.\
+[Edge gateway routes](edge-service/src/main/resources/application.yaml) · [Fallback handlers](edge-service/src/main/kotlin/com/polarbookshop/edgeservice/web/WebEndpoints.kt)
 
-The Order route has no fallback handler. With Order Service stopped, requests to `/orders` through Edge return an HTTP error. Use the Edge logs to distinguish a failed connection from a request blocked by the circuit breaker.
+The Order route has no fallback handler.\
+With Order Service stopped, requests to `/orders` through Edge return an HTTP error.\
+Use the Edge logs to distinguish a failed connection from a request blocked by the circuit breaker.
 
 ```bash
 http :9000/orders
