@@ -334,6 +334,24 @@ Stopping the host `bootRun` processes frees ports `8888` and `9000–9002` for T
 
 Complete [the Minikube setup](#2-start-the-local-kubernetes-cluster) and use the `polar` K8s context.
 
+### Start PostgreSQL and Redis in Minikube
+
+Deploy PostgreSQL and Redis before starting Tilt.\
+These platform services stay available across `tilt down` and `tilt up` cycles.
+
+```bash
+kubectl apply -f polar-deployment/kubernetes/platform/development/services
+kubectl rollout status deployment/polar-postgres --timeout=2m
+kubectl rollout status deployment/polar-redis --timeout=2m
+```
+
+Repeat these checks until PostgreSQL reports `accepting connections` and Redis returns `PONG`.
+
+```bash
+kubectl exec deployment/polar-postgres -- pg_isready -h 127.0.0.1 -U user -d polardb_catalog
+kubectl exec deployment/polar-redis -- redis-cli ping
+```
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
