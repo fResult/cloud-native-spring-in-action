@@ -148,6 +148,76 @@ And Redis should return `PONG`:
 PONG
 ```
 
+### 2. Start the applications
+
+Open a separate terminal in `Chapter09/` for each service and leave each `bootRun` process running.\
+Use another terminal for the HTTP checks.\
+Start Config Service first.\
+It clones its configuration repository from GitHub at startup and needs network access to GitHub.
+
+```bash
+(cd config-service && ./gradlew bootRun)
+```
+
+Wait for `200 OK` with a Config Server response before starting Catalog, Order, or Edge.\
+All three fetch their startup configuration from Config Service.
+
+```bash
+http --check-status :8888/catalog-service/default
+```
+
+Start Catalog Service. Its `bootRun` task enables the `testdata` profile.\
+On each start, `BookDataLoader` deletes the existing catalog and loads `1234567891` (*Northern Lights*) and `1234567892` (*Polar Journey*).\
+Check that the first book is available before submitting an order.\
+[Catalog build configuration](catalog-service/build.gradle.kts) · [BookDataLoader](catalog-service/src/main/java/com/polarbookshop/catalogservice/demo/BookDataLoader.java)
+
+```bash
+(cd catalog-service && ./gradlew bootRun)
+```
+
+```bash
+http --check-status :9001/books/1234567891
+```
+
+Start Order Service and wait for `GET /orders` to return `200 OK`. Order uses PostgreSQL at startup and contacts Catalog when you submit an order.
+
+```bash
+(cd order-service && ./gradlew bootRun)
+```
+
+```bash
+http --check-status :9002/orders
+```
+
+Start Edge Service. Once it is running on port `9000`, use the requests below to verify both gateway routes.
+
+```bash
+(cd edge-service && ./gradlew bootRun)
+```
+
+### 3. Exercise the Edge Service API
+
+#### Verify the Catalog and Order routes
+
+```bash
+http --check-status :9000/books
+http --check-status POST :9000/orders isbn=1234567891 quantity:=1
+```
+
+`GET /books` should return `200 OK` with both preloaded books. `POST /orders` should return `201 Created` with `status` set to `ACCEPTED`. Order also returns `201 Created` when it saves a `REJECTED` order, so check the response body for the order status.
+
+<details>
+<summary>Equivalent <code>curl</code> commands for the gateway requests</summary>
+
+```bash
+curl --fail-with-body -i http://localhost:9000/books
+curl --fail-with-body -i http://localhost:9000/orders \
+  -H 'Content-Type: application/json' \
+  --data '{"isbn":"1234567891","quantity":1}'
+```
+
+</details>
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
