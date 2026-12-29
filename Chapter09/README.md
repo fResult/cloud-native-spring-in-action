@@ -297,12 +297,16 @@ http POST :9000/books
 
 The `GET` returns an empty JSON list (`[]`) and an `X-Fallback-Reason` response header.\
 The `POST` returns `503 Service Unavailable` with an `application/problem+json` response.\
-When the circuit is open, the reason is `CIRCUIT_OPEN`.\
-[Edge gateway routes](edge-service/src/main/resources/application.yaml) · [Fallback handlers](edge-service/src/main/kotlin/com/polarbookshop/edgeservice/web/WebEndpoints.kt)
+When the circuit is open, the reason is `CIRCUIT_OPEN`.
 
-The Order route has no fallback handler.\
+The Edge gateway's `catalog-route` routes failed calls to `/catalog-fallback`.\
+`WebEndpoints.kt` registers the `GET` and `POST` fallback routes.\
+[Edge gateway configuration][edge-service-config] · [Fallback routes][edge-service-web-endpoints]
+
+The Edge gateway's `order-route` uses `orderCircuitBreaker` and has no fallback handler.\
 With Order Service stopped, requests to `/orders` through Edge return an HTTP error.\
-Use the Edge logs to distinguish a failed connection from a request blocked by the circuit breaker.
+Use the Edge logs to distinguish a failed connection from a request blocked by the circuit breaker.\
+[Edge gateway configuration][edge-service-config]
 
 ```bash
 http :9000/orders
@@ -330,6 +334,9 @@ At the last line of the result should be something like this.
 ```console
 Summary: 12 resources found in 10 files - Valid: 12, Invalid: 0, Errors: 0, Skipped: 0
 ```
+
+[edge-service-config]: edge-service/src/main/resources/application.yaml
+[edge-service-web-endpoints]: edge-service/src/main/kotlin/com/polarbookshop/edgeservice/web/WebEndpoints.kt
 
 ---
 
