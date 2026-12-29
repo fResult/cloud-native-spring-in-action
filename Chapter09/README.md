@@ -218,6 +218,82 @@ curl --fail-with-body -i http://localhost:9000/orders \
 
 </details>
 
+#### Fault Tolerance Situation
+
+Stop Catalog, Order, and Edge with <kbd>Ctrl</kbd>+<kbd>C</kbd> in their terminals. Keep Config Service, PostgreSQL, and Redis running. Restart Edge to clear the circuit breaker history from the previous requests. Raise the Redis rate limiter's burst capacity for the benchmark so all 21 requests can reach the circuit breaker.
+
+```bash
+(cd edge-service && RATE_LIMITER_BURST_CAPACITY=100 ./gradlew bootRun)
+```
+
+Wait for Edge to finish starting before running ApacheBench.
+
+```console
+→ ab -n 21 -c 1 -m POST http://localhost:9000/orders
+.
+.
+.
+Complete requests:      21
+...
+Non-2xx responses:      21
+```
+
+Notice that the console of Edge Service process:
+
+As the circuit breaker is configured to trip to the open state when at least 50% of the calls in a 20-sized time window fails.\
+Since we have just started the application, the circuit will transition to open state after 20 requests.\
+In the application logs, we can analyze how the requests have been handled.\
+The first 20 requests try to contact Order Service and register an `ERROR` event when the connection fails.
+
+```console
+Event ERROR published: 2026-11-21T01:06:01.676425+07:00[Asia/Bangkok]: CircuitBreaker 'orderCircuitBreaker' recorded an error
+```
+
+At the 20th request, a `FAILURE_RATE_EXCEEDED` event is recorded because it exceeded the failure threshold.\
+That will result in a `STATE_TRANSITION` event that will open the circuit.\
+
+```console
+Event ERROR published: 2026-11-21T01:06:01.678957+07:00[Asia/Bangkok]: CircuitBreaker 'orderCircuitBreaker' recorded an error: 'io.netty.channel.AbstractChannel$AnnotatedConnectException: Connection refused (connect failed): localhost/[0:0:0:0:0:0:0:1]:9002'. Elapsed time: xxx ms
+Event FAILURE_RATE_EXCEEDED published: 2026-11-21T01:06:01.679157+07:00[Asia/Bangkok]: CircuitBreaker 'orderCircuitBreaker' exceeded failure rate threshold.
+Event STATE_TRANSITION published: 2026-11-21T01:06:01.680079+07:00[Asia/Bangkok]: CircuitBreaker 'orderCircuitBreaker' changed state from CLOSED to OPEN
+```
+
+Then, the 21st request will not even try contacting Order Service: the circuit is open, so it cannot go through.\
+A `NOT_PERMITTED` event is registered to signal why the request failed.
+
+```console
+Event NOT_PERMITTED published: 2026-11-21T01:06:01.681718+07:00[Asia/Bangkok]: CircuitBreaker 'orderCircuitBreaker' recorded a call which was not permitted.
+```
+
+Now, let's see what happens when we call a `GET` endpoint for which both retries and fallback have been configured.\
+Stop Edge with <kbd>Ctrl</kbd>+<kbd>C</kbd> and restart it to clear its circuit breaker state. Wait for it to finish starting before sending requests.
+
+```bash
+(cd edge-service && RATE_LIMITER_BURST_CAPACITY=100 ./gradlew bootRun)
+```
+
+Run the Catalog benchmark through Edge.
+
+```bash
+ab -n 21 -c 1 http://localhost:9000/books
+```
+
+Check the Edge logs for the `catalogCircuitBreaker` state transition. Catalog's read fallback returns `200 OK`, so the benchmark can report successful HTTP responses while the circuit is open. Send the requests below to inspect the fallback responses.
+
+```bash
+http :9000/books
+http POST :9000/books
+```
+
+The `GET` returns an empty JSON list (`[]`) and an `X-Fallback-Reason` response header. The `POST` returns `503 Service Unavailable` with an `application/problem+json` response. When the circuit is open, the reason is `CIRCUIT_OPEN`. [Edge gateway routes](edge-service/src/main/resources/application.yaml) · [Fallback handlers](edge-service/src/main/kotlin/com/polarbookshop/edgeservice/web/WebEndpoints.kt)
+
+The Order route has no fallback handler. With Order Service stopped, requests to `/orders` through Edge return an HTTP error. Use the Edge logs to distinguish a failed connection from a request blocked by the circuit breaker.
+
+```bash
+http :9000/orders
+http POST :9000/orders isbn=1234567891 quantity:=1
+```
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
