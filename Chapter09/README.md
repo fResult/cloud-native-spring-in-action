@@ -313,10 +313,21 @@ http :9000/orders
 http POST :9000/orders isbn=1234567891 quantity:=1
 ```
 
+### 4. Stop the host environment
+
+Stop each `bootRun` process that is still running with <kbd>Ctrl</kbd>+<kbd>C</kbd> in its terminal, then stop the two Compose services.
+
+```bash
+docker compose -f polar-deployment/docker/compose.yml stop polar-postgres polar-redis
+```
+
+This keeps the containers and their data for the next `up`.\
+Catalog still reloads its test data when you run it again.
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
-> Since the Gateway and HTTPRoute APIs are the CRDs (Custom Resource Definitions), we have to assign the `-schema-location` both `default`, and the specific URL.
+> Since the *Gateway* and *HTTPRoute* APIs are the CRDs (Custom Resource Definitions), we have to assign the `-schema-location` both `default`, and the specific URL.
 
 ```bash
 kubeconform --strict --summary --verbose \
