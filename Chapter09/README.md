@@ -326,6 +326,14 @@ docker compose -f polar-deployment/docker/compose.yml stop polar-postgres polar-
 > The next `docker compose up -d` reuses them, including any saved orders.
 > Catalog reloads its sample books on startup when `bootRun` activates the `testdata` profile.
 
+## Develop the complete environment with Tilt
+
+Use this path to run all four application services on the local Minikube cluster.\
+If you ran the host exercises, follow [Stop the host environment](#4-stop-the-host-environment) first.\
+Stopping the host `bootRun` processes frees ports `8888` and `9000–9002` for Tilt.
+
+Complete [the Minikube setup](#2-start-the-local-kubernetes-cluster) and use the `polar` K8s context.
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
