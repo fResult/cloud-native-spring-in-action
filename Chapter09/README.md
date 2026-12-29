@@ -119,6 +119,35 @@ kubectl --context polar get gatewayclass nginx
 The setup is ready when the deployment rolls out and the `nginx` GatewayClass shows `ACCEPTED=True`.\
 The Chapter 9 Gateway manifest uses that class.
 
+## Run the application on the host
+
+Run the four Spring Boot services on your machine with `bootRun`. Docker Compose runs PostgreSQL for Catalog and Order, and Redis for Edge's rate limiter and web sessions.
+
+### 1. Start PostgreSQL and Redis
+
+```console
+→ docker compose -f polar-deployment/docker/compose.yml up -d polar-postgres polar-redis 
+[+] up 2/2
+ ✔ Container polar-redis    Started                                                                              0.1s
+ ✔ Container polar-postgres Started   
+```
+
+Run these checks again if either service is still starting.
+
+PostgreSQL should report `accepting connections`:
+
+```console
+→ docker compose -f polar-deployment/docker/compose.yml exec -T polar-postgres pg_isready -h 127.0.0.1 -U user -d polardb_catalog
+127.0.0.1:5432 - accepting connections
+```
+
+And Redis should return `PONG`:
+
+```console
+→ docker compose -f polar-deployment/docker/compose.yml exec -T polar-redis redis-cli ping
+PONG
+```
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
