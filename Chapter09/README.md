@@ -352,6 +352,16 @@ kubectl exec deployment/polar-postgres -- pg_isready -h 127.0.0.1 -U user -d pol
 kubectl exec deployment/polar-redis -- redis-cli ping
 ```
 
+Use `kubectl get deployment` to check both backing services before starting Tilt.\
+In the `READY` column, `1/1` means the deployment has one ready replica out of one expected.
+
+```console
+→ kubectl get deployment
+NAME            READY  UP-TO-DATE  AVAILABLE  AGE
+polar-postgres  1/1    1           1          52m
+polar-redis     1/1    1           1          52m
+```
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
