@@ -321,8 +321,10 @@ Stop each `bootRun` process that is still running with <kbd>Ctrl</kbd>+<kbd>C</k
 docker compose -f polar-deployment/docker/compose.yml stop polar-postgres polar-redis
 ```
 
-This keeps the containers and their data for the next `up`.\
-Catalog still reloads its test data when you run it again.
+> [!NOTE]
+> **`docker compose stop` keeps the containers and their data.**
+> The next `docker compose up -d` reuses them, including any saved orders.
+> Catalog reloads its sample books on startup when `bootRun` activates the `testdata` profile.
 
 ## Validate K8s Definition
 
