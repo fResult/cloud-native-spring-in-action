@@ -82,7 +82,7 @@ tilt version
 
 minikube start --cpus 2 --memory 4g --driver docker --profile polar
 kubectl config use-context polar
-kubectl --context polar get nodes
+kubectl get nodes
 ```
 
 Continue when the `polar` node shows `Ready` and Kubernetes is version 1.32 or newer.\
@@ -97,10 +97,10 @@ Both install commands can be rerun on the `polar` cluster.\
 [NGINX compatibility table](https://github.com/nginx/nginx-gateway-fabric/blob/main/README.md#technical-specifications) · [Helm installation guide](https://docs.f5.com/nginx-gateway-fabric/2/install/helm/)
 
 ```bash
-kubectl --context polar apply --server-side \
+kubectl apply --server-side \
   -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
 
-kubectl --context polar wait --for=condition=Established --timeout=60s \
+kubectl wait --for=condition=Established --timeout=60s \
   crd/gatewayclasses.gateway.networking.k8s.io \
   crd/gateways.gateway.networking.k8s.io \
   crd/httproutes.gateway.networking.k8s.io
@@ -110,10 +110,10 @@ kubectl --context polar wait --for=condition=Established --timeout=60s \
 helm upgrade --install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric \
   --version 2.9.2 --kube-context polar --namespace nginx-gateway --create-namespace
 
-kubectl --context polar --namespace nginx-gateway rollout status \
+kubectl --namespace nginx-gateway rollout status \
   deployment/ngf-nginx-gateway-fabric --timeout=5m
-kubectl --context polar wait --for=condition=Accepted --timeout=2m gatewayclass/nginx
-kubectl --context polar get gatewayclass nginx
+kubectl wait --for=condition=Accepted --timeout=2m gatewayclass/nginx
+kubectl get gatewayclass nginx
 ```
 
 The setup is ready when the deployment rolls out and the `nginx` GatewayClass shows `ACCEPTED=True`.\
