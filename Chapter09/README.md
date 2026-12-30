@@ -408,14 +408,81 @@ NGINX Gateway Fabric creates the `polar-gateway-nginx` LoadBalancer Service in t
 In the local example below, its external IP is pending before the Minikube tunnel starts.\
 [NGINX Gateway Fabric data plane](https://docs.f5.com/nginx-gateway-fabric/2/install/deploy-data-plane/)
 
+```console
+→ kubectl get service polar-gateway-nginx
+NAME                 TYPE          CLUSTER-IP       EXTERNAL-IP  PORT(S)       AGE
+polar-gateway-nginx  LoadBalancer  10.109.222.215   <pending>    80:32581/TCP  3h19m
+```
+
+#### Access the Gateway with Minikube tunnel
+
+For an end-to-end check, use the same entry point as your clients.\
+In production, send the request to the application's usual HTTPS URL so the check covers DNS, TLS, and load balancing.\
+In this Minikube setup, use `minikube tunnel` to reach the Gateway through the LoadBalancer Service's external IP.\
+[Google SRE on black-box monitoring](https://sre.google/sre-book/monitoring-distributed-systems/)
+
+Start the tunnel in a separate terminal and keep it running.\
+Minikube may ask for `sudo` permission to expose port `80`.\
+[Minikube LoadBalancer setup](https://minikube.sigs.k8s.io/docs/handbook/accessing/#loadbalancer-access)
+
+```bash
+minikube tunnel --profile polar
+```
+
+From another terminal, wait for the Gateway to be programmed and check the route's status.
+
 ```bash
 kubectl wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
 kubectl describe httproute edge-route
 ```
 
-In the HTTPRoute's `Status`, check that the entry for `polar-gateway` shows both `Accepted=True` and `ResolvedRefs=True`.\
-If the Gateway is waiting for a LoadBalancer address, run `minikube tunnel --profile polar` in a separate terminal and repeat the status checks.\
-[Minikube LoadBalancer setup](https://minikube.sigs.k8s.io/docs/handbook/accessing/#loadbalancer-access)
+Under `Status`, check that the HTTPRoute's entry for `polar-gateway` shows both `Accepted=True` and `ResolvedRefs=True`.\
+Use `kubectl get gateway` to see the Gateway address and `kubectl get service` to confirm the external IP and HTTP port.\
+The tested Minikube setup reported `127.0.0.1` for both.
+
+```console
+→ kubectl get gateway polar-gateway
+NAME           CLASS  ADDRESS    PROGRAMMED  AGE
+polar-gateway  nginx  127.0.0.1  True        3h22m
+
+→ kubectl get service polar-gateway-nginx
+NAME                 TYPE          CLUSTER-IP      EXTERNAL-IP  PORT(S)       AGE
+polar-gateway-nginx  LoadBalancer  10.109.222.215  127.0.0.1    80:32581/TCP  3h19m
+```
+
+Send the request to the external IP on port `80`.\
+When the IP is `127.0.0.1`, use `localhost` as shown below.\
+The response body contains *Northern Lights* (`1234567891`) and *Polar Journey* (`1234567892`) from the running Catalog Service.
+
+```console
+→ http localhost/books
+HTTP/1.1 200 OK
+Content-Type: application/json
+Server: nginx
+…
+```
+
+> [!TIP]
+> **Use port-forwarding to troubleshoot Gateway routing.**\
+> Start here if you only need to test the HTTPRoute and local port `80` is busy, or you lack permission to open it.\
+> You can also use this check when the tunnel request fails.
+>
+> `kubectl` forwards `localhost:8080` to one NGINX Pod selected by the Service, bypassing the external load balancer.\
+> Keep this command running in a separate terminal.\
+> [Kubernetes port-forward reference](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/)
+>
+> ```bash
+> kubectl port-forward svc/polar-gateway-nginx 8080:80
+> ```
+>
+> From another terminal, request the same book list.
+>
+> ```bash
+> curl --fail-with-body -i http://localhost:8080/books
+> ```
+>
+> If you get both books on `8080` but the external IP fails, check the tunnel and LoadBalancer address.\
+> If `8080` also fails, try `http :9000/books` through Tilt to check Edge directly.
 
 ### Tear down the local cluster
 
