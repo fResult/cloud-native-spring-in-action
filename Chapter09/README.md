@@ -402,7 +402,13 @@ The Gateway listens on port `80`, and the HTTPRoute sends requests to `edge-serv
 ```bash
 kubectl apply -f polar-deployment/kubernetes/platform/development/gateway/gateway.yml
 kubectl apply -f edge-service/k8s/httproute.yml
+```
 
+NGINX Gateway Fabric creates the `polar-gateway-nginx` LoadBalancer Service in the Gateway's namespace.\
+In the local example below, its external IP is pending before the Minikube tunnel starts.\
+[NGINX Gateway Fabric data plane](https://docs.f5.com/nginx-gateway-fabric/2/install/deploy-data-plane/)
+
+```bash
 kubectl wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
 kubectl describe httproute edge-route
 ```
@@ -411,21 +417,27 @@ In the HTTPRoute's `Status`, check that the entry for `polar-gateway` shows both
 If the Gateway is waiting for a LoadBalancer address, run `minikube tunnel --profile polar` in a separate terminal and repeat the status checks.\
 [Minikube LoadBalancer setup](https://minikube.sigs.k8s.io/docs/handbook/accessing/#loadbalancer-access)
 
-NGINX Gateway Fabric creates the `polar-gateway-nginx` Service in the Gateway's namespace.\
-In a separate terminal, forward its HTTP port to `localhost:8080`.\
-[NGINX Gateway Fabric data plane](https://docs.f5.com/nginx-gateway-fabric/2/install/deploy-data-plane/)
+### Tear down the local cluster
+
+Stop `tilt up` and any tunnel or port-forward you started with <kbd>Ctrl</kbd>+<kbd>C</kbd> in their respective terminals.
+
+To remove the applications and keep the cluster for another session, run `tilt down`.\
+PostgreSQL, Redis, the Gateway, and the HTTPRoute were applied separately and remain in the cluster.\
+[Tilt CLI reference](https://docs.tilt.dev/cli/tilt_down.html)
 
 ```bash
-kubectl port-forward svc/polar-gateway-nginx 8080:80
+tilt down -f polar-deployment/kubernetes/applications/development/Tiltfile
 ```
 
-Keep the port-forward running and request the book list through NGINX Gateway Fabric.\
-Expect `200 OK` and the two preloaded books.\
-The Tilt port forward on `9000` connects directly to Edge.
+To remove the entire local `polar` cluster, including its workloads and in-cluster data, run the following command.\
+[Minikube delete](https://minikube.sigs.k8s.io/docs/commands/delete/)
 
 ```bash
-curl --fail-with-body -i http://localhost:8080/books
+minikube delete --profile polar
 ```
+
+> [!TIP]
+> From `Chapter09/`, `./polar-deployment/kubernetes/platform/development/destroy-cluster.sh` also deletes the entire `polar` cluster and its data.
 
 ## Validate K8s Definition
 
