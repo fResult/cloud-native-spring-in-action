@@ -1,13 +1,58 @@
-# Applications deployment on a local Kubernetes cluster
+# Run Polar Bookshop with Tilt
 
-Tilt is a convenient tool for setting up a local development workflow on Kubernetes.\
-We defined a Tiltfile in each application project to configure Tilt.\
-When working on a specific application, we can run `tilt up` from within the project.
+Start the [local platform](../../../README.md#start-the-local-platform) first.\
+Run the following commands from the `polar-deployment` repository root.
 
-In case we need to run all the applications locally, Tilt allows to combine multiple Tiltfiles together and run multiple applications at once.\
-If you want to do that, run `tilt up` in this folder.\
-Remember to start a local Kubernetes cluster and deploy the platform services first.
+## Check out the application repositories
 
-When each project is tracked in a separate Git repository, you can either ensure you check them out in sibling folders on your localhost or let Tilt do that.
+The aggregate Tiltfile includes the four local Tiltfiles by relative path.\
+Clone the `main` branches you still need into sibling directories of `polar-deployment`.
 
-For more information, refer to [Many Tiltfiles and Many Repos](https://docs.tilt.dev/multiple_repos.html).
+```bash
+(cd .. && git clone --branch main git@github.com:fResult-PolarBookshop/config-service.git)
+(cd .. && git clone --branch main git@github.com:fResult-PolarBookshop/catalog-service.git)
+(cd .. && git clone --branch main git@github.com:fResult-PolarBookshop/order-service.git)
+(cd .. && git clone --branch main git@github.com:fResult-PolarBookshop/edge-service.git)
+```
+
+Config Service fetches its configuration from GitHub at startup.\
+The cluster needs access to the [configuration repository](https://github.com/fResult-PolarBookshop/config-repo).
+
+## Start the applications with Tilt
+
+```bash
+tilt up --context polar -f kubernetes/applications/development/Tiltfile
+```
+
+The first run can take several minutes while Tilt builds the four application images and loads them into Minikube.\
+Wait for Config, Catalog, Order, and Edge to show green in the [Tilt UI](http://localhost:10350).
+
+## Deploy and test the Gateway
+
+Apply the Gateway and the Edge HTTPRoute in the same namespace as the Edge Service deployed by Tilt.\
+These commands use the namespace configured on the `polar` context.
+
+```bash
+kubectl --context polar apply -f kubernetes/platform/development/gateway/gateway.yml
+kubectl --context polar apply -f ../edge-service/k8s/httproute.yml
+kubectl --context polar wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
+kubectl --context polar describe httproute edge-route
+```
+
+Under the route's status for `polar-gateway`, check that both `Accepted` and `ResolvedRefs` are `True`.\
+If the Gateway is waiting for a LoadBalancer address, run `minikube tunnel --profile polar` in a separate terminal and repeat the checks.\
+[Minikube LoadBalancer access](https://minikube.sigs.k8s.io/docs/handbook/accessing/#loadbalancer-access)
+
+In a separate terminal, forward the generated NGINX Service's HTTP port.
+
+```bash
+kubectl --context polar port-forward svc/polar-gateway-nginx 8080:80
+```
+
+Keep the port-forward running and verify that `/books` returns `200 OK` with the two sample books, ISBNs `1234567891` and `1234567892`.
+
+```bash
+curl --fail-with-body -i http://localhost:8080/books
+```
+
+Follow the [teardown instructions](../../../README.md#tear-down-the-local-environment) when you finish.
