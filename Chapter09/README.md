@@ -375,6 +375,23 @@ polar-postgres  1/1    1           1          52m
 polar-redis     1/1    1           1          52m
 ```
 
+### Start the applications with Tilt
+
+```bash
+tilt up -f polar-deployment/kubernetes/applications/development/Tiltfile
+```
+
+The first run can take several minutes.\
+Tilt builds the four application images one at a time with Cloud Native Buildpacks and loads them into the `polar` profile.\
+Open the [Tilt UI](http://localhost:10350) and continue when all four services are green.
+
+| Service | Tilt port forward       |
+|---------|-------------------------|
+| Config  | <http://localhost:8888> |
+| Catalog | <http://localhost:9001> |
+| Order   | <http://localhost:9002> |
+| Edge    | <http://localhost:9000> |
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
