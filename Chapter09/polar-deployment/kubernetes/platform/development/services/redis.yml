@@ -3,15 +3,42 @@ kind: Deployment
 metadata:
   name: polar-redis
   labels:
+    # === Custom Labels ===
     db: polar-redis
+    tier: data
+    # === Standard Labels ===
+    app.kubernetes.io/name: redis
+    #app.kubernetes.io/instance: polar-redis-abcxyz
+    app.kubernetes.io/version: "8"
+    app.kubernetes.io/component: cache
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   selector:
     matchLabels:
+      # === Custom Labels ===
       db: polar-redis
+      tier: data
+      # === Standard Labels ===
+      app.kubernetes.io/name: redis
+      #app.kubernetes.io/instance: polar-redis-abcxyz
+      app.kubernetes.io/version: "8"
+      app.kubernetes.io/component: cache
+      app.kubernetes.io/part-of: polar-bookshop
+      app.kubernetes.io/managed-by: kubectl
   template:
     metadata:
       labels:
+        # === Custom Labels ===
         db: polar-redis
+        tier: data
+        # === Standard Labels ===
+        app.kubernetes.io/name: redis
+        #app.kubernetes.io/instance: polar-redis-abcxyz
+        app.kubernetes.io/version: "8"
+        app.kubernetes.io/component: cache
+        app.kubernetes.io/part-of: polar-bookshop
+        app.kubernetes.io/managed-by: kubectl
     spec:
       containers:
         - name: polar-redis
@@ -31,7 +58,16 @@ kind: Service
 metadata:
   name: polar-redis
   labels:
+    # === Custom Labels ===
     db: polar-redis
+    tier: data
+    # === Standard Labels ===
+    app.kubernetes.io/name: redis
+    #app.kubernetes.io/instance: polar-redis-abcxyz
+    app.kubernetes.io/version: "8"
+    app.kubernetes.io/component: cache
+    app.kubernetes.io/part-of: polar-bookshop
+    app.kubernetes.io/managed-by: kubectl
 spec:
   type: ClusterIP
   selector:
