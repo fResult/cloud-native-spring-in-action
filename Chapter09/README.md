@@ -71,6 +71,11 @@ brew install kubectl minikube helm tilt
 On Linux or WSL, use the official installation guides.\
 [kubectl](https://kubernetes.io/docs/tasks/tools/) · [Minikube](https://minikube.sigs.k8s.io/docs/start/) · [Helm](https://helm.sh/docs/intro/install/) · [Tilt](https://docs.tilt.dev/install.html)
 
+> [!TIP]
+> From `Chapter09/`, run `./polar-deployment/kubernetes/platform/development/create-cluster.sh` to start Minikube, install the Gateway API CRDs and NGINX Gateway Fabric, and deploy PostgreSQL and Redis.\
+> Once the script reports that the platform is ready, continue at [Start the applications with Tilt](#start-the-applications-with-tilt).\
+> If the host apps are still running, [stop them first](#4-stop-the-host-environment).
+
 Start or resume the `polar` profile with Docker.\
 This is the profile the Tilt image helpers load application images into.
 
@@ -92,9 +97,13 @@ Kubeconform is only needed for [manifest validation](#validate-k8s-definition).
 ### 3. Install Gateway API and NGINX Gateway Fabric
 
 Install the Gateway API v1.7.1 Standard CRDs before installing the NGINX Gateway Fabric 2.9.2 controller.\
-The two versions are pinned to the pair listed by NGINX.\
 Both install commands can be rerun on the `polar` cluster.\
-[NGINX compatibility table](https://github.com/nginx/nginx-gateway-fabric/blob/main/README.md#technical-specifications) · [Helm installation guide](https://docs.f5.com/nginx-gateway-fabric/2/install/helm/)
+[Helm installation guide](https://docs.f5.com/nginx-gateway-fabric/2/install/helm/)
+
+> [!NOTE]
+> This chapter uses the Gateway API v1.7.1 patch release.\
+> NGINX lists Gateway API v1.7.0 for NGINX Gateway Fabric 2.9.2 and pins it in that release's CRD manifests.\
+> [NGINX compatibility table](https://github.com/nginx/nginx-gateway-fabric/blob/main/README.md#technical-specifications) · [NGINX Gateway Fabric 2.9.2 CRD pin](https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/v2.9.2/config/crd/gateway-api/standard/kustomization.yaml)
 
 ```bash
 kubectl apply --server-side \
@@ -322,13 +331,17 @@ docker compose -f polar-deployment/docker/compose.yml stop polar-postgres polar-
 ```
 
 > [!NOTE]
-> **`docker compose stop` keeps the containers and their data.**
-> The next `docker compose up -d` reuses them, including any saved orders.
+> **`docker compose stop` keeps the containers and their data.**\
+> The next `docker compose up -d` reuses them, including any saved orders.\
 > Catalog reloads its sample books on startup when `bootRun` activates the `testdata` profile.
 
 ## Develop the complete environment with Tilt
 
-Use this path to run all four application services on the local Minikube cluster.\
+This chapter runs all four applications on Minikube using the service directories already included in `Chapter09/`.
+
+> [!TIP]
+> To run the same environment from the separate repositories in the `fResult-PolarBookshop` GitHub organization, follow the [Polar Deployment guide](polar-deployment/README.md).
+
 If you ran the host exercises, follow [Stop the host environment](#4-stop-the-host-environment) first.\
 Stopping the host `bootRun` processes frees ports `8888` and `9000–9002` for Tilt.
 
