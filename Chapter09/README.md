@@ -506,6 +506,41 @@ minikube delete --profile polar
 > [!TIP]
 > From `Chapter09/`, `./polar-deployment/kubernetes/platform/development/destroy-cluster.sh` also deletes the entire `polar` cluster and its data.
 
+#### Reclaim disk space used by Tilt images
+
+Tilt builds application images in your host Docker daemon and loads copies into Minikube.\
+Deleting the `polar` cluster removes its copies.\
+If you keep the cluster, clean up its images after `tilt down` while the profile is still running.\
+Clean up the host Docker images in either case.
+
+> [!CAUTION]
+> Review the image lists before running the removal commands.\
+> The tags can also match builds from another chapter or checkout.\
+> If you share those images, pass only the reviewed image references to `docker image rm` or `minikube image rm --profile polar`.
+
+In the host Docker daemon, list and remove the four services' `tilt-*` application images and the `*-service-tilt-run:local` base images built for Tilt.
+
+```bash
+docker_tilt_images='^(catalog|config|edge|order)-service(:tilt-.+|-tilt-run:local)$'
+docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E "$docker_tilt_images"
+```
+
+```bash
+docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E "$docker_tilt_images" | xargs -r docker image rm
+```
+
+If you kept `polar`, list and remove the application images from its image store.\
+Run these commands before stopping the profile.
+
+```bash
+minikube_tilt_images='^(docker\.io/library/)?(catalog|config|edge|order)-service:tilt-.+$'
+minikube image ls --profile polar | grep -E "$minikube_tilt_images"
+```
+
+```bash
+minikube image ls --profile polar | grep -E "$minikube_tilt_images" | xargs -r -n 1 minikube image rm --profile polar
+```
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
