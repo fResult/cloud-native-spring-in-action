@@ -392,6 +392,41 @@ Open the [Tilt UI](http://localhost:10350) and continue when all four services a
 | Order   | <http://localhost:9002> |
 | Edge    | <http://localhost:9000> |
 
+### Working with Gateway API
+
+Complete [the Gateway API and NGINX Gateway Fabric setup](#3-install-gateway-api-and-nginx-gateway-fabric) and confirm the `nginx` GatewayClass is accepted.\
+Apply `polar-gateway` and `edge-route` in the same namespace as `edge-service`.\
+The Gateway listens on port `80`, and the HTTPRoute sends requests to `edge-service:80`.\
+[Gateway manifest](polar-deployment/kubernetes/platform/development/gateway/gateway.yml) · [HTTPRoute manifest](edge-service/k8s/httproute.yml)
+
+```bash
+kubectl apply -f polar-deployment/kubernetes/platform/development/gateway/gateway.yml
+kubectl apply -f edge-service/k8s/httproute.yml
+
+kubectl wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
+kubectl describe httproute edge-route
+```
+
+In the HTTPRoute's `Status`, check that the entry for `polar-gateway` shows both `Accepted=True` and `ResolvedRefs=True`.\
+If the Gateway is waiting for a LoadBalancer address, run `minikube tunnel --profile polar` in a separate terminal and repeat the status checks.\
+[Minikube LoadBalancer setup](https://minikube.sigs.k8s.io/docs/handbook/accessing/#loadbalancer-access)
+
+NGINX Gateway Fabric creates the `polar-gateway-nginx` Service in the Gateway's namespace.\
+In a separate terminal, forward its HTTP port to `localhost:8080`.\
+[NGINX Gateway Fabric data plane](https://docs.f5.com/nginx-gateway-fabric/2/install/deploy-data-plane/)
+
+```bash
+kubectl port-forward svc/polar-gateway-nginx 8080:80
+```
+
+Keep the port-forward running and request the book list through NGINX Gateway Fabric.\
+Expect `200 OK` and the two preloaded books.\
+The Tilt port forward on `9000` connects directly to Edge.
+
+```bash
+curl --fail-with-body -i http://localhost:8080/books
+```
+
 ## Validate K8s Definition
 
 > [!IMPORTANT]
