@@ -88,7 +88,7 @@ tilt version
 
 minikube start --cpus 2 --memory 4g --driver docker --profile polar
 kubectl config use-context polar
-kubectl get nodes
+kubectl --context polar get nodes
 ```
 
 Continue when the `polar` node shows `Ready` and Kubernetes is version 1.32 or newer.\
@@ -107,10 +107,10 @@ Both install commands can be rerun on the `polar` cluster.\
 > [NGINX compatibility table](https://github.com/nginx/nginx-gateway-fabric/blob/main/README.md#technical-specifications) · [NGINX Gateway Fabric 2.9.2 CRD pin](https://raw.githubusercontent.com/nginx/nginx-gateway-fabric/v2.9.2/config/crd/gateway-api/standard/kustomization.yaml)
 
 ```bash
-kubectl apply --server-side \
+kubectl --context polar apply --server-side \
   -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
 
-kubectl wait --for=condition=Established --timeout=60s \
+kubectl --context polar wait --for=condition=Established --timeout=60s \
   crd/gatewayclasses.gateway.networking.k8s.io \
   crd/gateways.gateway.networking.k8s.io \
   crd/httproutes.gateway.networking.k8s.io
@@ -120,10 +120,10 @@ kubectl wait --for=condition=Established --timeout=60s \
 helm upgrade --install ngf oci://ghcr.io/nginx/charts/nginx-gateway-fabric \
   --version 2.9.2 --kube-context polar --namespace nginx-gateway --create-namespace
 
-kubectl --namespace nginx-gateway rollout status \
+kubectl --context polar --namespace nginx-gateway rollout status \
   deployment/ngf-nginx-gateway-fabric --timeout=5m
-kubectl wait --for=condition=Accepted --timeout=2m gatewayclass/nginx
-kubectl get gatewayclass nginx
+kubectl --context polar wait --for=condition=Accepted --timeout=2m gatewayclass/nginx
+kubectl --context polar get gatewayclass nginx
 ```
 
 The setup is ready when the deployment rolls out and the `nginx` GatewayClass shows `ACCEPTED=True`.\
@@ -346,7 +346,8 @@ This chapter runs all four applications on Minikube using the service directorie
 If you ran the host exercises, follow [Stop the host environment](#4-stop-the-host-environment) first.\
 Stopping the host `bootRun` processes frees ports `8888` and `9000–9002` for Tilt.
 
-Complete [the Minikube setup](#2-start-the-local-kubernetes-cluster) and use the `polar` K8s context.
+Complete [the Minikube setup](#2-start-the-local-kubernetes-cluster).\
+The applications and backing services use the `default` namespace in the `polar` context.
 
 ### Start PostgreSQL and Redis in Minikube
 
@@ -355,16 +356,16 @@ If you ran `create-cluster.sh`, skip to [platform verification](#verify-the-plat
 These platform services stay available across `tilt down` and `tilt up` cycles.
 
 ```bash
-kubectl apply -f polar-deployment/kubernetes/platform/development/services
-kubectl rollout status deployment/polar-postgres --timeout=2m
-kubectl rollout status deployment/polar-redis --timeout=2m
+kubectl --context polar --namespace default apply -f polar-deployment/kubernetes/platform/development/services
+kubectl --context polar --namespace default rollout status deployment/polar-postgres --timeout=2m
+kubectl --context polar --namespace default rollout status deployment/polar-redis --timeout=2m
 ```
 
 Repeat these checks until PostgreSQL reports `accepting connections` and Redis returns `PONG`.
 
 ```bash
-kubectl exec deployment/polar-postgres -- pg_isready -h 127.0.0.1 -U user -d polardb_catalog
-kubectl exec deployment/polar-redis -- redis-cli -e ping
+kubectl --context polar --namespace default exec deployment/polar-postgres -- pg_isready -h 127.0.0.1 -U user -d polardb_catalog
+kubectl --context polar --namespace default exec deployment/polar-redis -- redis-cli -e ping
 ```
 
 #### Verify the platform before starting Tilt
@@ -372,14 +373,14 @@ kubectl exec deployment/polar-redis -- redis-cli -e ping
 Confirm that the `nginx` GatewayClass shows `ACCEPTED=True`.
 
 ```bash
-kubectl get gatewayclass nginx
+kubectl --context polar get gatewayclass nginx
 ```
 
 Use `kubectl get deployment` to check both backing services before starting Tilt.\
 In the `READY` column, `1/1` means the deployment has one ready replica out of one expected.
 
 ```console
-→ kubectl get deployment polar-postgres polar-redis
+→ kubectl --context polar --namespace default get deployment polar-postgres polar-redis
 NAME            READY  UP-TO-DATE  AVAILABLE  AGE
 polar-postgres  1/1    1           1          52m
 polar-redis     1/1    1           1          52m
@@ -388,7 +389,7 @@ polar-redis     1/1    1           1          52m
 ### Start the applications with Tilt
 
 ```bash
-tilt up -f polar-deployment/kubernetes/applications/development/Tiltfile
+tilt up --context polar --namespace default -f polar-deployment/kubernetes/applications/development/Tiltfile
 ```
 
 The first run can take several minutes.\
@@ -405,13 +406,13 @@ Open the [Tilt UI](http://localhost:10350) and continue when all four services a
 ### Working with Gateway API
 
 Confirm that the `nginx` GatewayClass is accepted in [platform verification](#verify-the-platform-before-starting-tilt).\
-Apply `polar-gateway` and `edge-route` in the same namespace as `edge-service`.\
+Apply `polar-gateway` and `edge-route` in the `default` namespace alongside `edge-service`.\
 The Gateway listens on port `80`, and the HTTPRoute sends requests to `edge-service:80`.\
 [Gateway manifest](polar-deployment/kubernetes/platform/development/gateway/gateway.yml) · [HTTPRoute manifest](edge-service/k8s/httproute.yml)
 
 ```bash
-kubectl apply -f polar-deployment/kubernetes/platform/development/gateway/gateway.yml
-kubectl apply -f edge-service/k8s/httproute.yml
+kubectl --context polar --namespace default apply -f polar-deployment/kubernetes/platform/development/gateway/gateway.yml
+kubectl --context polar --namespace default apply -f edge-service/k8s/httproute.yml
 ```
 
 NGINX Gateway Fabric creates the `polar-gateway-nginx` LoadBalancer Service in the Gateway's namespace.\
@@ -419,7 +420,7 @@ In the local example below, its external IP is pending before the Minikube tunne
 [NGINX Gateway Fabric data plane](https://docs.f5.com/nginx-gateway-fabric/2/install/deploy-data-plane/)
 
 ```console
-→ kubectl get service polar-gateway-nginx
+→ kubectl --context polar --namespace default get service polar-gateway-nginx
 NAME                 TYPE          CLUSTER-IP       EXTERNAL-IP  PORT(S)       AGE
 polar-gateway-nginx  LoadBalancer  10.109.222.215   <pending>    80:32581/TCP  3h19m
 ```
@@ -442,8 +443,8 @@ minikube tunnel --profile polar
 From another terminal, wait for the Gateway to be programmed and check the route's status.
 
 ```bash
-kubectl wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
-kubectl describe httproute edge-route
+kubectl --context polar --namespace default wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
+kubectl --context polar --namespace default describe httproute edge-route
 ```
 
 Under `Status`, check that the HTTPRoute's entry for `polar-gateway` shows both `Accepted=True` and `ResolvedRefs=True`.\
@@ -451,11 +452,11 @@ Use `kubectl get gateway` to see the Gateway address and `kubectl get service` t
 The tested Minikube setup reported `127.0.0.1` for both.
 
 ```console
-→ kubectl get gateway polar-gateway
+→ kubectl --context polar --namespace default get gateway polar-gateway
 NAME           CLASS  ADDRESS    PROGRAMMED  AGE
 polar-gateway  nginx  127.0.0.1  True        3h22m
 
-→ kubectl get service polar-gateway-nginx
+→ kubectl --context polar --namespace default get service polar-gateway-nginx
 NAME                 TYPE          CLUSTER-IP      EXTERNAL-IP  PORT(S)       AGE
 polar-gateway-nginx  LoadBalancer  10.109.222.215  127.0.0.1    80:32581/TCP  3h19m
 ```
@@ -482,7 +483,7 @@ Server: nginx
 > [Kubernetes port-forward reference](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_port-forward/)
 >
 > ```bash
-> kubectl port-forward svc/polar-gateway-nginx 8080:80
+> kubectl --context polar --namespace default port-forward svc/polar-gateway-nginx 8080:80
 > ```
 >
 > From another terminal, request the same book list.
@@ -503,7 +504,7 @@ PostgreSQL, Redis, the Gateway, and the HTTPRoute were applied separately and re
 [Tilt CLI reference](https://docs.tilt.dev/cli/tilt_down.html)
 
 ```bash
-tilt down -f polar-deployment/kubernetes/applications/development/Tiltfile
+tilt down --context polar --namespace default -f polar-deployment/kubernetes/applications/development/Tiltfile
 ```
 
 To remove the entire local `polar` cluster, including its workloads and in-cluster data, run the following command.\
