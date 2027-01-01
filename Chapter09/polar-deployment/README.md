@@ -21,7 +21,8 @@ cd polar-deployment
 ./kubernetes/platform/development/create-cluster.sh
 ```
 
-The script starts Minikube on the `polar` profile, installs the Gateway API v1.7.1 Standard CRDs and NGINX Gateway Fabric 2.9.2, and waits for PostgreSQL and Redis to accept connections.\
+The script starts Minikube on the `polar` profile and checks that the node runs Kubernetes v1.32 or newer.\
+It installs the Gateway API v1.7.1 Standard CRDs and NGINX Gateway Fabric 2.9.2, and waits for PostgreSQL and Redis to accept connections.\
 It selects the `polar` Kubernetes context.
 
 Verify that the `nginx` GatewayClass is accepted and both backing-service Deployments show `READY` as `1/1`.
