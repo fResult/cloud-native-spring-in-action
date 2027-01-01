@@ -499,23 +499,31 @@ Server: nginx
 
 Stop `tilt up` and any tunnel or port-forward you started with <kbd>Ctrl</kbd>+<kbd>C</kbd> in their respective terminals.
 
-To remove the applications and keep the cluster for another session, run `tilt down`.\
+To keep the cluster for another session, run `tilt down`.\
 PostgreSQL, Redis, the Gateway, and the HTTPRoute were applied separately and remain in the cluster.\
+If you also want to remove the built images, follow [the image cleanup steps](#reclaim-disk-space-used-by-tilt-images) while the profile is still running.\
 [Tilt CLI reference](https://docs.tilt.dev/cli/tilt_down.html)
 
 ```bash
 tilt down --context polar --namespace default -f polar-deployment/kubernetes/applications/development/Tiltfile
 ```
 
-To remove the entire local `polar` cluster, including its workloads and in-cluster data, run the following command.\
+To remove the entire local `polar` cluster, run the script or its manual equivalent after stopping Tilt and any tunnel or port-forward.\
+You can go straight to cluster deletion without running `tilt down` first.\
 [Minikube delete](https://minikube.sigs.k8s.io/docs/commands/delete/)
+
+> [!WARNING]
+> Both commands delete the `polar` cluster, including its workloads, in-cluster data, and copies of the Tilt images.
+
+```bash
+./polar-deployment/kubernetes/platform/development/destroy-cluster.sh
+```
 
 ```bash
 minikube delete --profile polar
 ```
 
-> [!TIP]
-> From `Chapter09/`, `./polar-deployment/kubernetes/platform/development/destroy-cluster.sh` also deletes the entire `polar` cluster and its data.
+To reclaim space from the remaining host copies, follow the [Docker image cleanup steps](#reclaim-disk-space-used-by-tilt-images).
 
 #### Reclaim disk space used by Tilt images
 
@@ -529,6 +537,8 @@ Clean up the host Docker images in either case.
 > The tags can also match builds from another chapter or checkout.\
 > If you share those images, pass only the reviewed image references to `docker image rm` or `minikube image rm --profile polar`.
 
+##### Clean up host Docker images
+
 In the host Docker daemon, list and remove the four services' `tilt-*` application images and the `*-service-tilt-run:local` base images built for Tilt.
 
 ```bash
@@ -539,6 +549,8 @@ docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E "$docker_tilt_imag
 ```bash
 docker image ls --format '{{.Repository}}:{{.Tag}}' | grep -E "$docker_tilt_images" | xargs -r docker image rm
 ```
+
+##### Clean up Minikube images
 
 If you kept `polar`, list and remove the application images from its image store.\
 Run these commands before stopping the profile.
