@@ -51,9 +51,14 @@ The backing services, Gateway, and HTTPRoute are managed separately and remain i
 tilt down --context polar --namespace default -f kubernetes/applications/development/Tiltfile
 ```
 
+To remove the entire cluster, run the following script after stopping Tilt and any tunnel or port-forward.\
+You can go straight to cluster deletion without running `tilt down` first.
+
 > [!WARNING]
-> The following command deletes the entire `polar` cluster and its in-cluster data.
+> This command deletes the `polar` cluster, including its workloads, in-cluster data, and copies of the Tilt images.
 
 ```bash
 ./kubernetes/platform/development/destroy-cluster.sh
 ```
+
+To reclaim disk space from the host Docker copies, review the Tilt images with `docker image ls` and remove the intended tags with `docker image rm`.
