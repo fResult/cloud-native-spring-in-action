@@ -46,14 +46,14 @@ kubectl --context polar --namespace nginx-gateway rollout status \
 kubectl --context polar wait --for=condition=Accepted --timeout=2m gatewayclass/nginx
 
 printf '\nDeploying PostgreSQL and Redis...\n'
-kubectl --context polar apply -f "$script_dir/services"
-kubectl --context polar rollout status deployment/polar-postgres --timeout=2m
-kubectl --context polar rollout status deployment/polar-redis --timeout=2m
-wait_for_service PostgreSQL kubectl --context polar --request-timeout=5s exec \
+kubectl --context polar --namespace default apply -f "$script_dir/services"
+kubectl --context polar --namespace default rollout status deployment/polar-postgres --timeout=2m
+kubectl --context polar --namespace default rollout status deployment/polar-redis --timeout=2m
+wait_for_service PostgreSQL kubectl --context polar --namespace default --request-timeout=5s exec \
   deployment/polar-postgres -- pg_isready -h 127.0.0.1 -U user -d polardb_catalog
-wait_for_service Redis kubectl --context polar --request-timeout=5s exec \
+wait_for_service Redis kubectl --context polar --namespace default --request-timeout=5s exec \
   deployment/polar-redis -- redis-cli -e ping
 
-kubectl --context polar get deployment polar-postgres polar-redis
+kubectl --context polar --namespace default get deployment polar-postgres polar-redis
 kubectl config use-context polar
 printf '\nThe platform is ready. See "Start the applications with Tilt" in %s.\n' "$deployment_dir/README.md"
