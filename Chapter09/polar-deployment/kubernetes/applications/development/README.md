@@ -21,7 +21,7 @@ The cluster needs access to the [configuration repository](https://github.com/fR
 ## Start the applications with Tilt
 
 ```bash
-tilt up --context polar -f kubernetes/applications/development/Tiltfile
+tilt up --context polar --namespace default -f kubernetes/applications/development/Tiltfile
 ```
 
 The first run can take several minutes while Tilt builds the four application images and loads them into Minikube.\
@@ -29,14 +29,13 @@ Wait for Config, Catalog, Order, and Edge to show green in the [Tilt UI](http://
 
 ## Deploy and test the Gateway
 
-Apply the Gateway and the Edge HTTPRoute in the same namespace as the Edge Service deployed by Tilt.\
-These commands use the namespace configured on the `polar` context.
+Apply the Gateway and the Edge HTTPRoute in the `default` namespace alongside the Edge Service deployed by Tilt.
 
 ```bash
-kubectl --context polar apply -f kubernetes/platform/development/gateway/gateway.yml
-kubectl --context polar apply -f ../edge-service/k8s/httproute.yml
-kubectl --context polar wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
-kubectl --context polar describe httproute edge-route
+kubectl --context polar --namespace default apply -f kubernetes/platform/development/gateway/gateway.yml
+kubectl --context polar --namespace default apply -f ../edge-service/k8s/httproute.yml
+kubectl --context polar --namespace default wait --for=condition=Programmed --timeout=2m gateway/polar-gateway
+kubectl --context polar --namespace default describe httproute edge-route
 ```
 
 Under the route's status for `polar-gateway`, check that both `Accepted` and `ResolvedRefs` are `True`.\
@@ -46,7 +45,7 @@ If the Gateway is waiting for a LoadBalancer address, run `minikube tunnel --pro
 In a separate terminal, forward the generated NGINX Service's HTTP port.
 
 ```bash
-kubectl --context polar port-forward svc/polar-gateway-nginx 8080:80
+kubectl --context polar --namespace default port-forward svc/polar-gateway-nginx 8080:80
 ```
 
 Keep the port-forward running and verify that `/books` returns `200 OK` with the two sample books, ISBNs `1234567891` and `1234567892`.

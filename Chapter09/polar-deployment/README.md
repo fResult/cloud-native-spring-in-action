@@ -22,14 +22,14 @@ cd polar-deployment
 ```
 
 The script starts Minikube on the `polar` profile and checks that the node runs Kubernetes v1.32 or newer.\
-It installs the Gateway API v1.7.1 Standard CRDs and NGINX Gateway Fabric 2.9.2, and waits for PostgreSQL and Redis to accept connections.\
+It installs the Gateway API v1.7.1 Standard CRDs and NGINX Gateway Fabric 2.9.2, then waits for PostgreSQL and Redis to accept connections in the `default` namespace.\
 It selects the `polar` Kubernetes context.
 
 Verify that the `nginx` GatewayClass is accepted and both backing-service Deployments show `READY` as `1/1`.
 
 ```bash
 kubectl --context polar get gatewayclass nginx
-kubectl --context polar get deployment polar-postgres polar-redis
+kubectl --context polar --namespace default get deployment polar-postgres polar-redis
 ```
 
 ## Start the applications with Tilt
@@ -48,7 +48,7 @@ To remove the application workloads and keep the cluster for a later session, ru
 The backing services, Gateway, and HTTPRoute are managed separately and remain in the cluster.
 
 ```bash
-tilt down --context polar -f kubernetes/applications/development/Tiltfile
+tilt down --context polar --namespace default -f kubernetes/applications/development/Tiltfile
 ```
 
 > [!WARNING]
