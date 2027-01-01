@@ -2,6 +2,23 @@
 set -euo pipefail
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+readonly minimum_kubernetes_major=1
+readonly minimum_kubernetes_minor=32
+
+kubelet_version_meets_minimum() {
+  local reported_kubelet_version=$1
+  local minimum_major=$2
+  local minimum_minor=$3
+  local kubelet_version_pattern='^v([0-9]+)\.([0-9]+)\.'
+
+  [[ $reported_kubelet_version =~ $kubelet_version_pattern ]] || return 1
+
+  local kubelet_major=${BASH_REMATCH[1]}
+  local kubelet_minor=${BASH_REMATCH[2]}
+
+  ! (( kubelet_major < minimum_major ||
+       (kubelet_major == minimum_major && kubelet_minor < minimum_minor) ))
+}
 
 wait_for_service() {
   local name=$1
@@ -20,12 +37,13 @@ wait_for_service() {
 printf '\nStarting the polar Minikube cluster...\n'
 minikube start --cpus 2 --memory 4g --driver docker --profile polar
 
-kubernetes_version=$(kubectl --context polar get node polar \
+reported_kubelet_version=$(kubectl --context polar get node polar \
   -o 'jsonpath={.status.nodeInfo.kubeletVersion}')
-if [[ ! $kubernetes_version =~ ^v([0-9]+)\.([0-9]+)\. ]] ||
-  (( BASH_REMATCH[1] < 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] < 32) )); then
-  printf 'Kubernetes v1.32 or newer is required. The polar node reports %s.\n' \
-    "${kubernetes_version:-no version}" >&2
+if ! kubelet_version_meets_minimum "$reported_kubelet_version" \
+  "$minimum_kubernetes_major" "$minimum_kubernetes_minor"; then
+  printf 'Kubernetes v%s.%s or newer is required. The polar node reports %s.\n' \
+    "$minimum_kubernetes_major" "$minimum_kubernetes_minor" \
+    "${reported_kubelet_version:-no version}" >&2
   exit 1
 fi
 
