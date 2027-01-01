@@ -21,6 +21,15 @@ wait_for_service() {
 printf '\nStarting the polar Minikube cluster...\n'
 minikube start --cpus 2 --memory 4g --driver docker --profile polar
 
+kubernetes_version=$(kubectl --context polar get node polar \
+  -o 'jsonpath={.status.nodeInfo.kubeletVersion}')
+if [[ ! $kubernetes_version =~ ^v([0-9]+)\.([0-9]+)\. ]] ||
+  (( BASH_REMATCH[1] < 1 || (BASH_REMATCH[1] == 1 && BASH_REMATCH[2] < 32) )); then
+  printf 'Kubernetes v1.32 or newer is required. The polar node reports %s.\n' \
+    "${kubernetes_version:-no version}" >&2
+  exit 1
+fi
+
 printf '\nInstalling Gateway API CRDs (Standard Channel)...\n'
 kubectl --context polar apply --server-side \
   -f https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.1/standard-install.yaml
