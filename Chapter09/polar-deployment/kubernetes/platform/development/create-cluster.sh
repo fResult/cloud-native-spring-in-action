@@ -1,8 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-script_dir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-deployment_dir=$(CDPATH= cd -- "$script_dir/../../.." && pwd)
+script_dir=$(CDPATH='' cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 
 wait_for_service() {
   local name=$1
@@ -56,4 +55,4 @@ wait_for_service Redis kubectl --context polar --namespace default --request-tim
 
 kubectl --context polar --namespace default get deployment polar-postgres polar-redis
 kubectl config use-context polar
-printf '\nThe platform is ready. See "Start the applications with Tilt" in %s.\n' "$deployment_dir/README.md"
+printf '\nThe polar platform is ready. The nginx GatewayClass is accepted, and PostgreSQL and Redis are ready in the default namespace.\n'
