@@ -73,7 +73,8 @@ On Linux or WSL, use the official installation guides.\
 
 > [!TIP]
 > From `Chapter09/`, run `./polar-deployment/kubernetes/platform/development/create-cluster.sh` to start Minikube, install the Gateway API CRDs and NGINX Gateway Fabric, and deploy PostgreSQL and Redis.\
-> Once the script reports that the platform is ready, continue at [Start the applications with Tilt](#start-the-applications-with-tilt).\
+> The script covers both the manual Kubernetes setup and the [PostgreSQL and Redis setup](#start-postgresql-and-redis-in-minikube).\
+> Once the script reports that the platform is ready, use the [platform verification commands](#verify-the-platform-before-starting-tilt) and continue with Tilt.\
 > If the host apps are still running, [stop them first](#4-stop-the-host-environment).
 
 Start or resume the `polar` profile with Docker.\
@@ -349,7 +350,8 @@ Complete [the Minikube setup](#2-start-the-local-kubernetes-cluster) and use the
 
 ### Start PostgreSQL and Redis in Minikube
 
-Deploy PostgreSQL and Redis before starting Tilt.\
+If you set up Minikube manually, deploy PostgreSQL and Redis before starting Tilt.\
+If you ran `create-cluster.sh`, skip to [platform verification](#verify-the-platform-before-starting-tilt).\
 These platform services stay available across `tilt down` and `tilt up` cycles.
 
 ```bash
@@ -362,14 +364,22 @@ Repeat these checks until PostgreSQL reports `accepting connections` and Redis r
 
 ```bash
 kubectl exec deployment/polar-postgres -- pg_isready -h 127.0.0.1 -U user -d polardb_catalog
-kubectl exec deployment/polar-redis -- redis-cli ping
+kubectl exec deployment/polar-redis -- redis-cli -e ping
+```
+
+#### Verify the platform before starting Tilt
+
+Confirm that the `nginx` GatewayClass shows `ACCEPTED=True`.
+
+```bash
+kubectl get gatewayclass nginx
 ```
 
 Use `kubectl get deployment` to check both backing services before starting Tilt.\
 In the `READY` column, `1/1` means the deployment has one ready replica out of one expected.
 
 ```console
-→ kubectl get deployment
+→ kubectl get deployment polar-postgres polar-redis
 NAME            READY  UP-TO-DATE  AVAILABLE  AGE
 polar-postgres  1/1    1           1          52m
 polar-redis     1/1    1           1          52m
@@ -394,7 +404,7 @@ Open the [Tilt UI](http://localhost:10350) and continue when all four services a
 
 ### Working with Gateway API
 
-Complete [the Gateway API and NGINX Gateway Fabric setup](#3-install-gateway-api-and-nginx-gateway-fabric) and confirm the `nginx` GatewayClass is accepted.\
+Confirm that the `nginx` GatewayClass is accepted in [platform verification](#verify-the-platform-before-starting-tilt).\
 Apply `polar-gateway` and `edge-route` in the same namespace as `edge-service`.\
 The Gateway listens on port `80`, and the HTTPRoute sends requests to `edge-service:80`.\
 [Gateway manifest](polar-deployment/kubernetes/platform/development/gateway/gateway.yml) · [HTTPRoute manifest](edge-service/k8s/httproute.yml)
