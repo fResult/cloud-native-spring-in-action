@@ -336,7 +336,7 @@ docker compose -f polar-deployment/docker/compose.yml stop polar-postgres polar-
 > The next `docker compose up -d` reuses them, including any saved orders.\
 > Catalog reloads its sample books on startup when `bootRun` activates the `testdata` profile.
 
-## Develop the complete environment with Tilt
+## Develop the local cluster with Tilt
 
 This chapter runs all four applications on Minikube using the service directories already included in `Chapter09/`.
 
@@ -346,13 +346,17 @@ This chapter runs all four applications on Minikube using the service directorie
 If you ran the host exercises, follow [Stop the host environment](#4-stop-the-host-environment) first.\
 Stopping the host `bootRun` processes frees ports `8888` and `9000–9002` for Tilt.
 
-Complete [the Minikube setup](#2-start-the-local-kubernetes-cluster).\
+Complete [the Minikube setup](#2-start-the-local-kubernetes-cluster) and [the Gateway API setup](#3-install-gateway-api-and-nginx-gateway-fabric).\
 The applications and backing services use the `default` namespace in the `polar` context.
 
-### Start PostgreSQL and Redis in Minikube
+### 1. Prepare and verify the Minikube platform
 
-If you set up Minikube manually, deploy PostgreSQL and Redis before starting Tilt.\
-If you ran `create-cluster.sh`, skip to [platform verification](#verify-the-platform-before-starting-tilt).\
+> [!NOTE]
+> If you ran `create-cluster.sh`, go straight to [platform verification](#verify-the-platform-before-starting-tilt).\
+> If you set up Minikube manually, [start PostgreSQL and Redis](#start-postgresql-and-redis-in-minikube), then run the same verification checks.
+
+#### Start PostgreSQL and Redis in Minikube
+
 These platform services stay available across `tilt down` and `tilt up` cycles.
 
 ```bash
@@ -386,7 +390,7 @@ polar-postgres  1/1    1           1          52m
 polar-redis     1/1    1           1          52m
 ```
 
-### Start the applications with Tilt
+### 2. Start the applications with Tilt
 
 ```bash
 tilt up --context polar --namespace default -f polar-deployment/kubernetes/applications/development/Tiltfile
@@ -394,7 +398,7 @@ tilt up --context polar --namespace default -f polar-deployment/kubernetes/appli
 
 The first run can take several minutes.\
 Tilt builds the four application images one at a time with Cloud Native Buildpacks and loads them into the `polar` profile.\
-Open the [Tilt UI](http://localhost:10350) and continue when all four services are green.
+Open the [Tilt UI](http://localhost:10350) and wait until all four services are green before moving to step 3.
 
 | Service | Tilt port forward       |
 |---------|-------------------------|
@@ -403,7 +407,7 @@ Open the [Tilt UI](http://localhost:10350) and continue when all four services a
 | Order   | <http://localhost:9002> |
 | Edge    | <http://localhost:9000> |
 
-### Working with Gateway API
+### 3. Configure and test Gateway API routing
 
 Confirm that the `nginx` GatewayClass is accepted in [platform verification](#verify-the-platform-before-starting-tilt).\
 Apply `polar-gateway` and `edge-route` in the `default` namespace alongside `edge-service`.\
@@ -461,7 +465,9 @@ NAME                 TYPE          CLUSTER-IP      EXTERNAL-IP  PORT(S)       AG
 polar-gateway-nginx  LoadBalancer  10.109.222.215  127.0.0.1    80:32581/TCP  3h19m
 ```
 
-Send the request to the external IP on port `80`.\
+#### Test the book and order routes through the Gateway
+
+Send both requests to the Gateway's external IP on port `80`.\
 When the IP is `127.0.0.1`, use `localhost` as shown below.\
 The response body contains *Northern Lights* (`1234567891`) and *Polar Journey* (`1234567892`) from the running Catalog Service.
 
@@ -470,7 +476,20 @@ The response body contains *Northern Lights* (`1234567891`) and *Polar Journey* 
 HTTP/1.1 200 OK
 Content-Type: application/json
 Server: nginx
-…
+...
+```
+
+Create an order for one copy of *Northern Lights* through the same Gateway address.\
+The Gateway routes the request to Edge Service, which forwards it to Order Service.\
+Check for `201 Created` and `"status": "ACCEPTED"` in the response body.\
+A saved `REJECTED` order also returns `201 Created`.
+
+```console
+→ http POST localhost/orders isbn=1234567891 quantity:=1
+HTTP/1.1 201 Created
+Content-Type: application/json
+Server: nginx
+...
 ```
 
 > [!TIP]
@@ -495,7 +514,7 @@ Server: nginx
 > If you get both books on `8080` but the external IP fails, check the tunnel and LoadBalancer address.\
 > If `8080` also fails, try `http :9000/books` through Tilt to check Edge directly.
 
-### Tear down the local cluster
+### 4. Stop Tilt and optionally delete the cluster
 
 Stop `tilt up` and any tunnel or port-forward you started with <kbd>Ctrl</kbd>+<kbd>C</kbd> in their respective terminals.
 
@@ -508,8 +527,18 @@ If you also want to remove the built images, follow [the image cleanup steps](#r
 tilt down --context polar --namespace default -f polar-deployment/kubernetes/applications/development/Tiltfile
 ```
 
+To shut down the `polar` cluster between sessions and keep its data, run `minikube stop`.\
+If you plan to [clean up Minikube images](#clean-up-minikube-images), do that before stopping the cluster.\
+[Minikube stop](https://minikube.sigs.k8s.io/docs/commands/stop/)
+
+```bash
+minikube stop --profile polar
+```
+
+When you return, run `minikube start --profile polar` before starting Tilt again.
+
 To remove the entire local `polar` cluster, run the script or its manual equivalent after stopping Tilt and any tunnel or port-forward.\
-You can go straight to cluster deletion without running `tilt down` first.\
+You can go straight to cluster deletion without running `tilt down` or `minikube stop` first.\
 [Minikube delete](https://minikube.sigs.k8s.io/docs/commands/delete/)
 
 > [!WARNING]
@@ -523,7 +552,7 @@ You can go straight to cluster deletion without running `tilt down` first.\
 minikube delete --profile polar
 ```
 
-To reclaim space from the remaining host copies, follow the [Docker image cleanup steps](#reclaim-disk-space-used-by-tilt-images).
+If you also want to reclaim disk space from the remaining host copies, follow the [Docker image cleanup steps](#reclaim-disk-space-used-by-tilt-images).
 
 #### Reclaim disk space used by Tilt images
 
